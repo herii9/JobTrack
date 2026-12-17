@@ -8,3 +8,5 @@ storage/
 *.log
 docs/PRD.md
 docs/design.md
+ 
+docs/plan/
