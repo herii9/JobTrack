@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import type { NavKey } from '../../constants/status';
+import { useProfileSummary } from '../../context/ProfileContext';
 
 export interface NavItem {
   key: NavKey;
@@ -45,10 +46,14 @@ function resolveActiveNav(pathname: string, override?: NavKey): NavKey {
 export function AppShell({
   children,
   activeNavOverride,
-  userInitials = 'DP',
-  userName = 'Dimas Pratama',
-  userHeadline = 'Fresh graduate Informatika',
+  userInitials,
+  userName,
+  userHeadline,
 }: AppShellProps) {
+  const profileSummary = useProfileSummary();
+  const resolvedInitials = userInitials ?? profileSummary.initials;
+  const resolvedName = userName ?? profileSummary.fullName;
+  const resolvedHeadline = userHeadline ?? profileSummary.headline;
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const closeDrawerButtonRef = useRef<HTMLButtonElement>(null);
@@ -116,11 +121,11 @@ export function AppShell({
         className="w-9 h-9 rounded-full bg-brand-soft text-brand text-xs font-semibold flex items-center justify-center shrink-0"
         aria-hidden="true"
       >
-        {userInitials}
+        {resolvedInitials}
       </div>
       <div className="min-w-0">
-        <p className="text-sm font-medium text-slate-900 truncate">{userName}</p>
-        <p className="text-xs text-slate-500 truncate">{userHeadline}</p>
+        <p className="text-sm font-medium text-slate-900 truncate">{resolvedName}</p>
+        <p className="text-xs text-slate-500 truncate">{resolvedHeadline}</p>
       </div>
     </div>
   );
