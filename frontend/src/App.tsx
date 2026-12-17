@@ -1,10 +1,12 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { ProfileProvider } from './context/ProfileContext';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 
 export function App() {
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <Routes>
+      <ProfileProvider>
+        <Routes>
         <Route
           path="/"
           element={
@@ -80,7 +82,8 @@ export function App() {
           }
         />
         <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+        </Routes>
+      </ProfileProvider>
     </BrowserRouter>
   );
 }
