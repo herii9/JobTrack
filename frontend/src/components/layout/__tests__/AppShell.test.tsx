@@ -92,4 +92,30 @@ describe('AppShell', () => {
     await user.click(screen.getByTestId('mobile-drawer-backdrop'));
     expect(screen.queryByRole('dialog', { name: 'Menu navigasi' })).not.toBeInTheDocument();
   });
+
+  it('menutup drawer mobile saat link aktif diklik serta mengelola fokus dan scroll lock', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter
+        initialEntries={['/cari']}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <AppShell>
+          <p>Cari Lowongan</p>
+        </AppShell>
+      </MemoryRouter>
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Buka menu navigasi' });
+    await user.click(trigger);
+
+    const drawer = screen.getByRole('dialog', { name: 'Menu navigasi' });
+    expect(document.body.style.overflow).toBe('hidden');
+    expect(within(drawer).getByRole('button', { name: 'Tutup menu navigasi' })).toHaveFocus();
+
+    await user.click(within(drawer).getByRole('link', { name: 'Cari Lowongan' }));
+    expect(screen.queryByRole('dialog', { name: 'Menu navigasi' })).not.toBeInTheDocument();
+    expect(document.body.style.overflow).toBe('');
+    expect(trigger).toHaveFocus();
+  });
 });

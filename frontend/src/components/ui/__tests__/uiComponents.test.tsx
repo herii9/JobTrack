@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { STATUS_META, STATUS_ORDER, getMatchScoreStyle } from '../../../constants/status';
@@ -215,6 +216,36 @@ describe('Komponen UI Dasar JobTrack', () => {
 
       await user.click(screen.getByTestId('slideover-backdrop'));
       expect(onClose).toHaveBeenCalledTimes(3);
+    });
+
+    it('memindahkan fokus ke dalam panel, mengunci scroll body, dan mengembalikannya saat ditutup', async () => {
+      const user = userEvent.setup();
+
+      function PanelHarness() {
+        const [open, setOpen] = useState(false);
+        return (
+          <>
+            <button type="button" onClick={() => setOpen(true)}>
+              Buka Detail
+            </button>
+            <SlideOverPanel open={open} title="Detail Lowongan" onClose={() => setOpen(false)}>
+              <p>Konten</p>
+            </SlideOverPanel>
+          </>
+        );
+      }
+
+      render(<PanelHarness />);
+      const trigger = screen.getByRole('button', { name: 'Buka Detail' });
+      await user.click(trigger);
+
+      expect(document.body.style.overflow).toBe('hidden');
+      expect(screen.getByRole('button', { name: 'Tutup panel' })).toHaveFocus();
+
+      await user.click(screen.getByRole('button', { name: 'Tutup panel' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(document.body.style.overflow).toBe('');
+      expect(trigger).toHaveFocus();
     });
   });
 

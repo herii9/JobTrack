@@ -1,4 +1,4 @@
-import { useEffect, useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 export interface SlideOverPanelProps {
   open: boolean;
@@ -18,6 +18,22 @@ export function SlideOverPanel({
   children,
 }: SlideOverPanelProps) {
   const titleId = useId();
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const previousActive =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeButtonRef.current?.focus();
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      previousActive?.focus();
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -58,6 +74,7 @@ export function SlideOverPanel({
             {subtitle ? <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p> : null}
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="Tutup panel"

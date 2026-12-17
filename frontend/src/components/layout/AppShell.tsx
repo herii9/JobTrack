@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import type { NavKey } from '../../constants/status';
 
@@ -51,6 +51,7 @@ export function AppShell({
 }: AppShellProps) {
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const closeDrawerButtonRef = useRef<HTMLButtonElement>(null);
   const activeNav = resolveActiveNav(location.pathname, activeNavOverride);
 
   useEffect(() => {
@@ -59,6 +60,12 @@ export function AppShell({
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
+
+    const previousActive =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeDrawerButtonRef.current?.focus();
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
@@ -69,31 +76,39 @@ export function AppShell({
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      previousActive?.focus();
     };
   }, [mobileMenuOpen]);
 
-  const navContent = (
-    <nav aria-label="Menu utama" className="flex-1 p-3 space-y-1 overflow-y-auto">
-      {NAV_ITEMS.map((item) => {
-        const isActive = activeNav === item.key;
-        return (
-          <Link
-            key={item.key}
-            to={item.to}
-            aria-current={isActive ? 'page' : undefined}
-            className={`h-10 px-3 rounded-lg flex items-center gap-3 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-brand-line ${
-              isActive
-                ? 'bg-brand-soft text-brand font-medium'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
-          >
-            <i className={`${item.iconClass} w-4 text-center text-sm shrink-0`} aria-hidden="true" />
-            <span className="truncate">{item.label}</span>
-          </Link>
-        );
-      })}
-    </nav>
-  );
+  function renderNavContent(onNavigate?: () => void) {
+    return (
+      <nav aria-label="Menu utama" className="flex-1 p-3 space-y-1 overflow-y-auto">
+        {NAV_ITEMS.map((item) => {
+          const isActive = activeNav === item.key;
+          return (
+            <Link
+              key={item.key}
+              to={item.to}
+              onClick={onNavigate}
+              aria-current={isActive ? 'page' : undefined}
+              className={`h-10 px-3 rounded-lg flex items-center gap-3 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-brand-line ${
+                isActive
+                  ? 'bg-brand-soft text-brand font-medium'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <i
+                className={`${item.iconClass} w-4 text-center text-sm shrink-0`}
+                aria-hidden="true"
+              />
+              <span className="truncate">{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+    );
+  }
 
   const footerContent = (
     <div className="p-4 border-t border-slate-200 flex items-center gap-3">
@@ -122,7 +137,7 @@ export function AppShell({
           </div>
           <span className="text-base font-semibold text-slate-900">JobTrack</span>
         </div>
-        {navContent}
+        {renderNavContent()}
         {footerContent}
       </aside>
 
@@ -166,6 +181,7 @@ export function AppShell({
                   <span className="text-sm font-semibold text-slate-900">JobTrack</span>
                 </div>
                 <button
+                  ref={closeDrawerButtonRef}
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="Tutup menu navigasi"
@@ -174,7 +190,7 @@ export function AppShell({
                   <i className="fa-solid fa-xmark text-base" aria-hidden="true" />
                 </button>
               </div>
-              {navContent}
+              {renderNavContent(() => setMobileMenuOpen(false))}
               {footerContent}
             </div>
           </div>
