@@ -1,30 +1,16 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ProfileProvider } from './context/ProfileContext';
+import { DashboardPage } from './pages/DashboardPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { SearchJobsPage } from './pages/SearchJobsPage';
 
 export function App() {
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <ProfileProvider>
         <Routes>
-        <Route
-          path="/"
-          element={
-            <PlaceholderPage
-              title="Dashboard"
-              description="Ringkasan pipeline, rekomendasi teratas, dan deadline terdekat akan dibangun pada tahap berikutnya."
-            />
-          }
-        />
-        <Route
-          path="/cari"
-          element={
-            <PlaceholderPage
-              title="Cari Lowongan"
-              description="Pencarian, filter, dan kuota bulanan lowongan akan dibangun pada tahap berikutnya."
-            />
-          }
-        />
+        <Route path="/" element={<DashboardPage />} />
+        <Route path="/cari" element={<SearchJobsPage />} />
         <Route
           path="/screenshot"
           element={
