@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ProfileProvider } from './context/ProfileContext';
 import { DashboardPage } from './pages/DashboardPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { ScreenshotPage } from './pages/ScreenshotPage';
 import { SearchJobsPage } from './pages/SearchJobsPage';
 
 export function App() {
@@ -11,15 +12,7 @@ export function App() {
         <Routes>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/cari" element={<SearchJobsPage />} />
-        <Route
-          path="/screenshot"
-          element={
-            <PlaceholderPage
-              title="Tambah dari Screenshot"
-              description="Unggah tangkapan layar dan form ekstraksi AI akan dibangun pada tahap berikutnya."
-            />
-          }
-        />
+        <Route path="/screenshot" element={<ScreenshotPage />} />
         <Route
           path="/lowongan/:jobId/saran"
           element={
