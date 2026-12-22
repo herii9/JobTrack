@@ -54,10 +54,10 @@ describe('ScreenshotPage', () => {
     expect(await screen.findByDisplayValue('Frontend Developer (React)')).toBeInTheDocument();
     expect(screen.getByText('AI 96%')).toBeInTheDocument();
     expect(screen.getAllByText('Perlu dicek').length).toBeGreaterThanOrEqual(1);
-    // Catatan privasi PRD Bagian 10 selalu tampil di bawah dropzone.
+    // Catatan privasi pl12 & PRD Bagian 10 selalu tampil di bawah dropzone.
     expect(
       screen.getByText(
-        'Gambar dikirim ke penyedia AI untuk dibaca. Pastikan tidak memuat data sensitif lain.'
+        'Unggah hanya tangkapan layar lowongan. Jangan sertakan data pribadi (CV, KTP, nomor telepon).'
       )
     ).toBeInTheDocument();
   });
