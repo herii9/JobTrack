@@ -122,11 +122,11 @@ export function ScreenshotDropzone({
         </p>
       </div>
 
-      {/* Peringatan privasi sesuai PRD Bagian 10 sebelum gambar dikirim ke penyedia AI. */}
+      {/* Peringatan privasi sesuai aturan pl12 & PRD Bagian 10 sebelum gambar dikirim ke penyedia AI. */}
       <p className="text-xs text-slate-500 flex items-start gap-1.5">
         <i className="fa-solid fa-circle-info mt-0.5 shrink-0" aria-hidden="true" />
         <span>
-          Gambar dikirim ke penyedia AI untuk dibaca. Pastikan tidak memuat data sensitif lain.
+          Unggah hanya tangkapan layar lowongan. Jangan sertakan data pribadi (CV, KTP, nomor telepon).
         </span>
       </p>
 

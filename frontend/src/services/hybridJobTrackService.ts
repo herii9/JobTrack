@@ -33,7 +33,7 @@ import type {
   UpdateSettingsInput,
   UpdateSuggestionDecisionInput,
 } from '../types/jobtrack';
-import { apiRequest } from './httpClient';
+import { apiRequest, apiUpload } from './httpClient';
 import type { JobTrackService } from './jobTrackService';
 import type { MockJobTrackService } from './mockJobTrackService';
 
@@ -181,15 +181,22 @@ export class HybridJobTrackService implements JobTrackService {
     });
   }
 
-  // [PL12] Screenshot
+  // [PL12] Screenshot — sudah terhubung ke backend API asli.
   extractScreenshots(files: File[]): Promise<ScreenshotExtractionResult> {
-    return this.mock.extractScreenshots(files);
+    const formData = new FormData();
+    files.forEach((file) => {
+      formData.append('files', file);
+    });
+    return apiUpload<ScreenshotExtractionResult>('/api/screenshots/extract', formData);
   }
 
   confirmScreenshotJob(
     input: ConfirmScreenshotJobInput
   ): Promise<{ job: JobDetail; application?: ApplicationItem }> {
-    return this.mock.confirmScreenshotJob(input);
+    return apiRequest<{ job: JobDetail; application?: ApplicationItem }>('/api/screenshots/confirm', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   }
 
   // [PL13] Saran AI & Dokumen

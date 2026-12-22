@@ -10,6 +10,7 @@ import { dashboardRouter } from './routes/dashboard.js';
 import { healthRouter } from './routes/health.js';
 import { jobsRouter } from './routes/jobs.js';
 import { profileRouter } from './routes/profile.js';
+import { screenshotsRouter } from './routes/screenshots.js';
 import { settingsRouter } from './routes/settings.js';
 
 export function createApp(): Express {
@@ -25,6 +26,7 @@ export function createApp(): Express {
   app.use('/api/dashboard', dashboardRouter);
   app.use('/api/jobs', jobsRouter);
   app.use('/api/applications', applicationsRouter);
+  app.use('/api/screenshots', screenshotsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
