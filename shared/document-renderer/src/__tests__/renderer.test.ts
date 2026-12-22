@@ -90,4 +90,68 @@ describe('@jobtrack/document-renderer', () => {
     expect(printable).toContain(preview);
     expect(printable).toContain('<title>CV Dimas</title>');
   });
+
+  it('merender heading h3 dengan pemisah || sebagai baris entri judul-periode', () => {
+    const html = renderMarkdownToAtsHtml('### Frontend Developer || Jun – Des 2024');
+    expect(html).toBe(
+      '<h3 class="jt-entry"><span class="jt-entry-title">Frontend Developer</span><span class="jt-entry-period">Jun – Des 2024</span></h3>'
+    );
+    expect(html.indexOf('jt-entry-title')).toBeLessThan(html.indexOf('jt-entry-period'));
+  });
+
+  it('mempertahankan format inline di sisi kiri dan memecah hanya pada kemunculan pertama ||', () => {
+    const inlineHtml = renderMarkdownToAtsHtml('### **Tebal** || 2024');
+    expect(inlineHtml).toBe(
+      '<h3 class="jt-entry"><span class="jt-entry-title"><strong>Tebal</strong></span><span class="jt-entry-period">2024</span></h3>'
+    );
+
+    const multiSepHtml = renderMarkdownToAtsHtml('### Judul || Kanan || Extra');
+    expect(multiSepHtml).toBe(
+      '<h3 class="jt-entry"><span class="jt-entry-title">Judul</span><span class="jt-entry-period">Kanan || Extra</span></h3>'
+    );
+  });
+
+  it('meng-escape XSS pada kedua sisi pemisah ||', () => {
+    const html = renderMarkdownToAtsHtml('### <script>x</script> || <b>y</b>');
+    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('<b>');
+    expect(html).toBe(
+      '<h3 class="jt-entry"><span class="jt-entry-title">&lt;script&gt;x&lt;/script&gt;</span><span class="jt-entry-period">&lt;b&gt;y&lt;/b&gt;</span></h3>'
+    );
+  });
+
+  it('membiarkan h3 tanpa pemisah dan || di paragraf biasa tetap seperti semula', () => {
+    const html = renderMarkdownToAtsHtml('### Tanpa pemisah\nParagraf a || b');
+    expect(html).toContain('<h3>Tanpa pemisah</h3>');
+    expect(html).not.toContain('jt-entry');
+    expect(html).toContain('<p>Paragraf a || b</p>');
+  });
+
+  it('memuat spesifikasi CSS CV ATS (serif, 18pt, uppercase, A4) tanpa multi-kolom', () => {
+    expect(DOCUMENT_TEMPLATE_CSS).toContain('Times New Roman');
+    expect(DOCUMENT_TEMPLATE_CSS).toContain('Liberation Serif');
+    expect(DOCUMENT_TEMPLATE_CSS).toContain('18pt');
+    expect(DOCUMENT_TEMPLATE_CSS).toContain('uppercase');
+    expect(DOCUMENT_TEMPLATE_CSS).toContain('size: A4');
+    expect(DOCUMENT_TEMPLATE_CSS).toContain('margin: 15mm 20mm');
+    expect(DOCUMENT_TEMPLATE_CSS).not.toMatch(/grid-template-columns/i);
+    expect(DOCUMENT_TEMPLATE_CSS).not.toMatch(/column-count/i);
+    expect(DOCUMENT_TEMPLATE_CSS).not.toMatch(/float\s*:/i);
+  });
+
+  it('keluaran pratinjau CV tidak mengandung table, img, atau svg', () => {
+    const html = renderDocumentPreviewHtml({
+      kind: 'cv',
+      markdown: [
+        '# DIMAS PRATAMA',
+        'Bandung | dimas@contoh.id',
+        '## PENGALAMAN',
+        '### Frontend Intern || Jun – Des 2024',
+        '- React',
+      ].join('\n'),
+    });
+    expect(html).not.toMatch(/<table/i);
+    expect(html).not.toMatch(/<img/i);
+    expect(html).not.toMatch(/<svg/i);
+  });
 });
