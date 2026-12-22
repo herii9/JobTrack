@@ -29,7 +29,8 @@ describe('TrackerPage', () => {
     renderTrackerPage();
 
     expect(await screen.findByRole('heading', { name: 'Tracker' })).toBeInTheDocument();
-    expect(screen.getByText('34 lamaran dilacak')).toBeInTheDocument();
+    // Tunggu data lamaran selesai dimuat sebelum memeriksa jumlah total dan badge kolom.
+    expect(await screen.findByText('34 lamaran dilacak')).toBeInTheDocument();
 
     expect(screen.getByTestId('kanban-count-disimpan')).toHaveTextContent('12');
     expect(screen.getByTestId('kanban-count-disiapkan')).toHaveTextContent('5');
