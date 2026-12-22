@@ -5,6 +5,7 @@ import { DocumentsPage } from './pages/DocumentsPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { ReviewSuggestionsPage } from './pages/ReviewSuggestionsPage';
 import { SearchJobsPage } from './pages/SearchJobsPage';
+import { TrackerPage } from './pages/TrackerPage';
 
 export function App() {
   return (
@@ -24,15 +25,7 @@ export function App() {
         />
         <Route path="/lowongan/:jobId/saran" element={<ReviewSuggestionsPage />} />
         <Route path="/lowongan/:jobId/dokumen" element={<DocumentsPage />} />
-        <Route
-          path="/tracker"
-          element={
-            <PlaceholderPage
-              title="Tracker"
-              description="Papan kanban 6 status dan tampilan tabel lamaran akan dibangun pada tahap berikutnya."
-            />
-          }
-        />
+        <Route path="/tracker" element={<TrackerPage />} />
         <Route
           path="/profil"
           element={
