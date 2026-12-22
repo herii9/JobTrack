@@ -8,6 +8,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { applicationsRouter } from './routes/applications.js';
 import { dashboardRouter } from './routes/dashboard.js';
 import { documentsRouter } from './routes/documents.js';
+import { gmailDraftRouter, gmailRouter } from './routes/gmail.js';
 import { healthRouter } from './routes/health.js';
 import { jobsRouter } from './routes/jobs.js';
 import { profileRouter } from './routes/profile.js';
@@ -28,9 +29,11 @@ export function createApp(): Express {
   app.use('/api/dashboard', dashboardRouter);
   app.use('/api/jobs/:jobId/suggestions', suggestionsRouter);
   app.use('/api/jobs/:jobId/documents', documentsRouter);
+  app.use('/api/jobs/:jobId/gmail-draft', gmailDraftRouter);
   app.use('/api/jobs', jobsRouter);
   app.use('/api/applications', applicationsRouter);
   app.use('/api/screenshots', screenshotsRouter);
+  app.use('/api/gmail', gmailRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

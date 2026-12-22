@@ -243,17 +243,22 @@ export class HybridJobTrackService implements JobTrackService {
     return apiDownloadBlob(`/api/jobs/${jobId}/documents/pdf/${docType}`);
   }
 
-  // [PL15] Draft Gmail
+  // [PL15] Draft Gmail — sudah terhubung ke backend API asli (scope gmail.compose saja, tanpa send).
   getGmailAuthUrl(): Promise<{ authUrl: string }> {
-    return this.mock.getGmailAuthUrl();
+    return apiRequest<{ authUrl: string }>('/api/gmail/auth-url');
   }
 
   disconnectGmail(): Promise<void> {
-    return this.mock.disconnectGmail();
+    return apiRequest<void>('/api/gmail/connection', {
+      method: 'DELETE',
+    });
   }
 
   createGmailDraft(jobId: number, input: CreateGmailDraftInput): Promise<GmailDraftResult> {
-    return this.mock.createGmailDraft(jobId, input);
+    return apiRequest<GmailDraftResult>(`/api/jobs/${jobId}/gmail-draft`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   }
 
   // [PL11] Tracker — sudah terhubung ke backend API asli.
