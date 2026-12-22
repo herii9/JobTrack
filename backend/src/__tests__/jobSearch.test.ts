@@ -1,0 +1,254 @@
+// Tes integrasi pencarian lowongan: manual hemat kuota, cache 24 jam, deduplikasi, filter SKIPPED, fallback Careerjet/DB, kuota habis, dan sortir.
+
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../app.js';
+import { env } from '../config/env.js';
+import { prisma } from '../lib/prisma.js';
+import type { JobSearchProvider, NormalizedExternalJob } from '../services/jobSearchProvider.js';
+import { createJobSearchService } from '../services/jobSearchService.js';
+import { getCurrentCycle } from '../services/quotaService.js';
+
+const mockPrimarySearch = vi.fn<JobSearchProvider['search']>();
+const mockFallbackSearch = vi.fn<JobSearchProvider['search']>();
+const mockFallbackConfigured = vi.fn(() => false);
+
+const mockPrimaryProvider: JobSearchProvider = {
+  name: 'MockJSearch',
+  isConfigured: () => true,
+  search: (...args) => mockPrimarySearch(...args),
+};
+
+const mockFallbackProvider: JobSearchProvider = {
+  name: 'MockCareerjet',
+  isConfigured: () => mockFallbackConfigured(),
+  search: (...args) => mockFallbackSearch(...args),
+};
+
+const SAMPLE_JOBS: NormalizedExternalJob[] = [
+  {
+    externalId: 'ext-1',
+    title: 'Frontend Developer (React)',
+    company: 'PT Mitra Data',
+    location: 'Jakarta Selatan',
+    workType: 'HYBRID',
+    description: 'Membangun aplikasi web dengan React dan TypeScript.',
+    requirements: ['React', 'TypeScript', 'GraphQL'],
+    salaryRange: 'Rp 8.000.000 – Rp 12.000.000 / bulan',
+    applyMethod: 'EMAIL',
+    applyTarget: 'hr@mitradata.id',
+    deadline: null,
+    postedAt: new Date().toISOString().slice(0, 10),
+  },
+  // Duplikat berdasarkan kombinasi title + company + location (beda kapitalisasi/spasi & externalId berbeda).
+  {
+    externalId: 'ext-1-dup',
+    title: '  frontend developer (react)  ',
+    company: 'PT MITRA DATA',
+    location: 'jakarta selatan',
+    workType: 'HYBRID',
+    description: 'Duplikat yang harus tersaring.',
+    requirements: ['React'],
+    salaryRange: 'Rp 8.000.000 – Rp 12.000.000 / bulan',
+    applyMethod: 'PORTAL',
+    applyTarget: 'https://dup.contoh.id',
+    deadline: null,
+    postedAt: new Date().toISOString().slice(0, 10),
+  },
+  {
+    externalId: 'ext-2',
+    title: 'Senior Node.js Engineer',
+    company: 'PT Awan Cepat',
+    location: 'Remote',
+    workType: 'REMOTE',
+    description: 'Membangun layanan backend Node.js.',
+    requirements: ['Node.js', 'MySQL'],
+    salaryRange: 'Rp 15.000.000 – Rp 20.000.000 / bulan',
+    applyMethod: 'PORTAL',
+    applyTarget: 'https://awancepat.id/jobs/2',
+    deadline: null,
+    postedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+  },
+];
+
+describe('API Pencarian Lowongan (/api/job-search)', () => {
+  const customService = createJobSearchService(mockPrimaryProvider, mockFallbackProvider);
+  const app = createApp({ jobSearchService: customService });
+
+  beforeAll(async () => {
+    await prisma.jobSearchCache.deleteMany();
+    await prisma.searchQuotaUsage.deleteMany();
+    await prisma.application.deleteMany();
+    await prisma.jobPosting.deleteMany();
+    await prisma.skill.deleteMany();
+    await prisma.profile.deleteMany();
+    await prisma.userSettings.deleteMany();
+
+    await prisma.profile.create({
+      data: {
+        id: 1,
+        fullName: 'RAHASIA_KANDIDAT_555',
+        headline: 'Fresh Graduate Informatika',
+        email: 'rahasia555@contoh.id',
+        phone: '085555555555',
+        location: 'Bandung',
+        linkedinUrl: '',
+        githubUrl: '',
+        portfolioUrl: '',
+        summary: 'Pengembang React.',
+        skills: {
+          create: [
+            { name: 'React', level: 'MAHIR' },
+            { name: 'TypeScript', level: 'MENENGAH' },
+          ],
+        },
+      },
+    });
+
+    await prisma.userSettings.create({
+      data: {
+        id: 1,
+        targetRoles: ['Frontend Developer'],
+        preferredLocations: ['Jakarta'],
+        workTypes: ['HYBRID', 'REMOTE'],
+        minMatchScore: 60,
+        documentLanguage: 'ID',
+      },
+    });
+  });
+
+  beforeEach(() => {
+    mockPrimarySearch.mockReset();
+    mockFallbackSearch.mockReset();
+    mockFallbackConfigured.mockReturnValue(false);
+  });
+
+  afterAll(async () => {
+    await prisma.jobSearchCache.deleteMany();
+    await prisma.searchQuotaUsage.deleteMany();
+    await prisma.application.deleteMany();
+    await prisma.jobPosting.deleteMany();
+  });
+
+  it('muat awal (triggerSearch=false) tidak memanggil provider dan tidak menambah kuota', async () => {
+    const res = await request(app).get('/api/job-search');
+    expect(res.status).toBe(200);
+    expect(mockPrimarySearch).not.toHaveBeenCalled();
+    expect(res.body.quota.used).toBe(0);
+    expect(res.body.items).toEqual([]);
+  });
+
+  it('pencarian manual pertama memanggil provider 1x, mendeduplikasi hasil, tanpa data profil, dan menaikkan kuota ke 1', async () => {
+    mockPrimarySearch.mockResolvedValueOnce(SAMPLE_JOBS);
+
+    const res = await request(app).get(
+      '/api/job-search?q=react&location=jakarta&datePosted=WEEK&triggerSearch=true'
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockPrimarySearch).toHaveBeenCalledTimes(1);
+    expect(res.body.fromCache).toBe(false);
+    expect(res.body.quotaExhausted).toBe(false);
+    // 3 entri dengan 1 duplikat -> tersisa 2 lowongan unik.
+    expect(res.body.items).toHaveLength(2);
+    expect(res.body.quota.used).toBe(1);
+
+    // Pastikan permintaan ke API pencarian tidak membawa data pribadi profil.
+    const querySent = JSON.stringify(mockPrimarySearch.mock.calls[0]?.[0]);
+    expect(querySent).not.toContain('RAHASIA_KANDIDAT_555');
+    expect(querySent).not.toContain('rahasia555@contoh.id');
+    expect(querySent).not.toContain('085555555555');
+  });
+
+  it('pencarian kedua dengan parameter sama memakai cache 24 jam tanpa memotong kuota', async () => {
+    const res = await request(app).get(
+      '/api/job-search?q=react&location=jakarta&datePosted=WEEK&triggerSearch=true'
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockPrimarySearch).not.toHaveBeenCalled();
+    expect(res.body.fromCache).toBe(true);
+    expect(res.body.quota.used).toBe(1);
+    expect(res.body.items).toHaveLength(2);
+  });
+
+  it('GET /api/job-search/quota dan GET /api/settings melaporkan angka kuota identik', async () => {
+    const quotaRes = await request(app).get('/api/job-search/quota');
+    const settingsRes = await request(app).get('/api/settings');
+
+    expect(quotaRes.status).toBe(200);
+    expect(settingsRes.status).toBe(200);
+    expect(quotaRes.body.used).toBe(1);
+    expect(quotaRes.body.remaining).toBe(env.JOB_SEARCH_MONTHLY_QUOTA - 1);
+    expect(settingsRes.body.quota.used).toBe(quotaRes.body.used);
+    expect(settingsRes.body.quota.remaining).toBe(quotaRes.body.remaining);
+  });
+
+  it('sortir relevance, date, dan salary mengembalikan urutan yang benar', async () => {
+    const byRelevance = await request(app).get('/api/job-search?sort=relevance');
+    expect(byRelevance.body.items[0].title).toBe('Frontend Developer (React)');
+
+    const bySalary = await request(app).get('/api/job-search?sort=salary');
+    expect(bySalary.body.items[0].title).toBe('Senior Node.js Engineer');
+
+    const byDate = await request(app).get('/api/job-search?sort=date');
+    expect(byDate.body.items[0].title).toBe('Frontend Developer (React)');
+  });
+
+  it('lowongan yang di-SKIP tidak tampil lagi meski dari cache 24 jam', async () => {
+    const listRes = await request(app).get('/api/job-search');
+    const targetId = listRes.body.items[0].id as number;
+
+    const skipRes = await request(app).post(`/api/jobs/${targetId}/skip`);
+    expect(skipRes.status).toBe(204);
+
+    const cachedRes = await request(app).get(
+      '/api/job-search?q=react&location=jakarta&datePosted=WEEK&triggerSearch=true'
+    );
+    expect(cachedRes.status).toBe(200);
+    const ids = cachedRes.body.items.map((item: { id: number }) => item.id);
+    expect(ids).not.toContain(targetId);
+  });
+
+  it('saat kuota habis dan Careerjet tidak terkonfigurasi, tidak memanggil provider dan mengembalikan hasil tersimpan DB', async () => {
+    const { yearMonth } = getCurrentCycle();
+    await prisma.searchQuotaUsage.upsert({
+      where: { yearMonth },
+      create: { yearMonth, usedCount: env.JOB_SEARCH_MONTHLY_QUOTA },
+      update: { usedCount: env.JOB_SEARCH_MONTHLY_QUOTA },
+    });
+
+    const res = await request(app).get('/api/job-search?q=python&triggerSearch=true');
+    expect(res.status).toBe(200);
+    expect(res.body.quotaExhausted).toBe(true);
+    expect(res.body.quota.remaining).toBe(0);
+    expect(mockPrimarySearch).not.toHaveBeenCalled();
+    expect(res.body.items.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('saat kuota habis tetapi Careerjet terkonfigurasi, jatuh ke fallback Careerjet', async () => {
+    mockFallbackConfigured.mockReturnValue(true);
+    mockFallbackSearch.mockResolvedValueOnce([
+      {
+        externalId: 'cj-1',
+        title: 'Python Backend',
+        company: 'PT Fallback',
+        location: 'Yogyakarta',
+        workType: 'ONSITE',
+        description: 'Fallback dari Careerjet.',
+        requirements: ['Python'],
+        salaryRange: null,
+        applyMethod: 'PORTAL',
+        applyTarget: 'https://careerjet.contoh.id/1',
+        deadline: null,
+        postedAt: new Date().toISOString().slice(0, 10),
+      },
+    ]);
+
+    const res = await request(app).get('/api/job-search?q=python&triggerSearch=true');
+    expect(res.status).toBe(200);
+    expect(mockPrimarySearch).not.toHaveBeenCalled();
+    expect(mockFallbackSearch).toHaveBeenCalledTimes(1);
+    expect(res.body.items[0].title).toBe('Python Backend');
+  });
+});
