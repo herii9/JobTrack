@@ -27,7 +27,8 @@ const confirmSchema = z.object({
   subjectFormat: z.string().trim().optional().default(''),
   salaryRange: z.string().trim().optional().default(''),
   deadline: z.string().trim().optional().default(''),
-  description: z.string().trim().min(1, 'Deskripsi lowongan wajib diisi.'),
+  // Deskripsi opsional karena poster lowongan terkadang hanya memuat daftar syarat tanpa paragraf deskripsi.
+  description: z.string().trim().optional().default(''),
   requirements: z.array(z.string().trim().min(1)).default([]),
   saveToTracker: z.boolean().default(true),
 });

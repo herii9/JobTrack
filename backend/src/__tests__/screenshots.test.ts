@@ -119,6 +119,10 @@ describe('API Screenshot (/api/screenshots)', () => {
     expect(combinedPrompts).not.toContain('RAHASIA_NAMA_PROFIL_991');
     expect(combinedPrompts).not.toContain('rahasia.privasi.991@contoh.id');
     expect(combinedPrompts).not.toContain('08991122334455');
+    // Pastikan prompt meminta AI menyusun ringkasan description dari teks gambar tanpa mengarang.
+    expect(combinedPrompts).toMatch(/ringkasan singkat/i);
+    expect(combinedPrompts).toMatch(/tugas, syarat, benefit/i);
+    expect(combinedPrompts).toMatch(/jangan mengarang/i);
 
     // Pratinjau file aman berdasarkan ID DB mengembalikan image/png.
     const previewRes = await request(app).get(`/api/screenshots/${uploadId}/preview`);
@@ -225,5 +229,24 @@ describe('API Screenshot (/api/screenshots)', () => {
 
     const linkedRow = await prisma.screenshotUpload.findUniqueOrThrow({ where: { id: uploadId } });
     expect(linkedRow.jobPostingId).toBe(confirmRes.body.job.id);
+  });
+
+  it('POST /api/screenshots/confirm dengan description kosong tetap berhasil 201', async () => {
+    const res = await request(app).post('/api/screenshots/confirm').send({
+      uploadIds: [],
+      title: 'Staff IT Support',
+      company: 'PT Maju Bersama',
+      location: 'Jakarta',
+      workType: 'ONSITE',
+      applyMethod: 'EMAIL',
+      applyTarget: 'rekrutmen@majubersama.id',
+      description: '',
+      requirements: ['Networking dasar', 'Troubleshooting'],
+      saveToTracker: false,
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body.job.description).toBe('');
+    expect(res.body.job.source).toBe('SCREENSHOT');
   });
 });
