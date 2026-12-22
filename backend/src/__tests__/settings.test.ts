@@ -82,13 +82,13 @@ describe('API Pengaturan (/api/settings)', () => {
 
   it('GET /api/settings tidak pernah membocorkan secret API key dari .env', async () => {
     const prevAiKey = env.AI_API_KEY;
-    const prevRapidKey = env.RAPIDAPI_KEY;
+    const prevOpenWebKey = env.OPENWEBNINJA_API_KEY;
     const prevClientId = env.GOOGLE_CLIENT_ID;
     const prevSecret = env.GOOGLE_CLIENT_SECRET;
     const prevEncKey = env.TOKEN_ENCRYPTION_KEY;
 
     (env as { AI_API_KEY: string }).AI_API_KEY = 'SUPER_SECRET_AI_KEY_TEST';
-    (env as { RAPIDAPI_KEY: string }).RAPIDAPI_KEY = 'SUPER_SECRET_RAPID_KEY_TEST';
+    (env as { OPENWEBNINJA_API_KEY: string }).OPENWEBNINJA_API_KEY = 'SUPER_SECRET_OPENWEB_KEY_TEST';
     (env as { GOOGLE_CLIENT_ID: string }).GOOGLE_CLIENT_ID = '';
     (env as { GOOGLE_CLIENT_SECRET: string }).GOOGLE_CLIENT_SECRET = 'SUPER_SECRET_GOOGLE_TEST';
     (env as { TOKEN_ENCRYPTION_KEY: string }).TOKEN_ENCRYPTION_KEY = 'SUPER_SECRET_ENC_TEST';
@@ -98,7 +98,7 @@ describe('API Pengaturan (/api/settings)', () => {
       expect(res.status).toBe(200);
       const raw = JSON.stringify(res.body);
       expect(raw).not.toContain('SUPER_SECRET_AI_KEY_TEST');
-      expect(raw).not.toContain('SUPER_SECRET_RAPID_KEY_TEST');
+      expect(raw).not.toContain('SUPER_SECRET_OPENWEB_KEY_TEST');
       expect(raw).not.toContain('SUPER_SECRET_GOOGLE_TEST');
       expect(raw).not.toContain('SUPER_SECRET_ENC_TEST');
       expect(res.body.integrations.aiConfigured).toBe(true);
@@ -106,7 +106,7 @@ describe('API Pengaturan (/api/settings)', () => {
       expect(res.body.gmail.configured).toBe(false); // GOOGLE_CLIENT_ID dikosongkan pada tes ini
     } finally {
       (env as { AI_API_KEY: string }).AI_API_KEY = prevAiKey;
-      (env as { RAPIDAPI_KEY: string }).RAPIDAPI_KEY = prevRapidKey;
+      (env as { OPENWEBNINJA_API_KEY: string }).OPENWEBNINJA_API_KEY = prevOpenWebKey;
       (env as { GOOGLE_CLIENT_ID: string }).GOOGLE_CLIENT_ID = prevClientId;
       (env as { GOOGLE_CLIENT_SECRET: string }).GOOGLE_CLIENT_SECRET = prevSecret;
       (env as { TOKEN_ENCRYPTION_KEY: string }).TOKEN_ENCRYPTION_KEY = prevEncKey;

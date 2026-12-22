@@ -1,4 +1,4 @@
-// Adapter pencarian lowongan (JSearch via RapidAPI dan fallback Careerjet).
+// Adapter pencarian lowongan (JSearch via OpenWeb Ninja search-v2 dan fallback Careerjet).
 // Privasi: permintaan ke API eksternal HANYA berisi kata kunci, lokasi, dan filter — tanpa data profil atau log API key.
 
 import type { ApplyMethod, WorkType } from '@prisma/client';
@@ -99,16 +99,16 @@ async function readProviderErrorMessage(response: Response, secret: string): Pro
   }
 }
 
-/** Implementasi default penyedia JSearch melalui RapidAPI (timeout 10 detik, tanpa logging API key). */
+/** Implementasi default penyedia JSearch melalui OpenWeb Ninja search-v2 (timeout 10 detik, tanpa logging API key). */
 export class JSearchProvider implements JobSearchProvider {
   readonly name = 'JSearch';
 
   isConfigured(): boolean {
-    return Boolean(env.RAPIDAPI_KEY);
+    return Boolean(env.OPENWEBNINJA_API_KEY);
   }
 
   async search(query: ProviderSearchQuery): Promise<NormalizedExternalJob[]> {
-    if (!env.RAPIDAPI_KEY) {
+    if (!env.OPENWEBNINJA_API_KEY) {
       throw new AppError(
         503,
         'JOB_SEARCH_NOT_CONFIGURED',
@@ -117,27 +117,27 @@ export class JSearchProvider implements JobSearchProvider {
     }
 
     const combinedQuery = [query.q.trim(), query.location.trim()].filter(Boolean).join(' ');
-    const url = new URL(`https://${env.RAPIDAPI_HOST}/search`);
+    const url = new URL('https://api.openwebninja.com/jsearch/search-v2');
     url.searchParams.set('query', combinedQuery || 'developer Indonesia');
-    url.searchParams.set('page', String(query.page));
+    url.searchParams.set('country', 'id');
     url.searchParams.set('num_pages', '1');
     url.searchParams.set('date_posted', DATE_POSTED_MAP[query.datePosted] ?? 'all');
     if (query.workType === 'REMOTE') {
-      url.searchParams.set('remote_jobs_only', 'true');
+      // Endpoint OpenWeb Ninja search-v2 memakai parameter work_from_home untuk filter remote.
+      url.searchParams.set('work_from_home', 'true');
     }
 
     const response = await fetch(url.toString(), {
       method: 'GET',
       headers: {
-        'X-RapidAPI-Key': env.RAPIDAPI_KEY,
-        'X-RapidAPI-Host': env.RAPIDAPI_HOST,
+        'x-api-key': env.OPENWEBNINJA_API_KEY,
       },
       signal: AbortSignal.timeout(10_000),
     });
 
     if (!response.ok) {
-      const detail = await readProviderErrorMessage(response, env.RAPIDAPI_KEY);
-      // Catat status dan pesan galat untuk diagnosa tanpa pernah mencatat RAPIDAPI_KEY.
+      const detail = await readProviderErrorMessage(response, env.OPENWEBNINJA_API_KEY);
+      // Catat status dan pesan galat untuk diagnosa tanpa pernah mencatat OPENWEBNINJA_API_KEY.
       console.error(`[JSearch] HTTP ${response.status}: ${detail}`);
       throw new AppError(
         502,
@@ -159,7 +159,7 @@ export class JSearchProvider implements JobSearchProvider {
           : typeof payload.error === 'string'
             ? payload.error
             : 'Permintaan ditolak oleh JSearch.';
-      const detail = sanitizeErrorText(rawMsg, env.RAPIDAPI_KEY);
+      const detail = sanitizeErrorText(rawMsg, env.OPENWEBNINJA_API_KEY);
       console.error(`[JSearch] status=ERROR: ${detail}`);
       throw new AppError(502, 'JOB_SEARCH_UPSTREAM_ERROR', `Pencarian JSearch gagal: ${detail}`);
     }

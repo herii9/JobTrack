@@ -50,13 +50,13 @@ async function buildSettingsResponse(row: Awaited<ReturnType<typeof ensureSettin
   );
   const jobSearchConfigured = quota.configured;
   const aiConfigured = Boolean(env.AI_API_KEY);
-  const jobSearchProviderName = env.RAPIDAPI_KEY
+  const jobSearchProviderName = env.OPENWEBNINJA_API_KEY
     ? env.CAREERJET_AFFID
-      ? 'JSearch (RapidAPI) + Fallback Careerjet'
-      : 'JSearch (RapidAPI)'
+      ? 'JSearch (OpenWeb Ninja) + Fallback Careerjet'
+      : 'JSearch (OpenWeb Ninja)'
     : env.CAREERJET_AFFID
       ? 'Careerjet'
-      : 'JSearch (RapidAPI)';
+      : 'JSearch (OpenWeb Ninja)';
 
   return {
     preferences: {

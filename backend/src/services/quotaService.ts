@@ -45,7 +45,7 @@ export async function getQuotaInfo(now = new Date()): Promise<SearchQuotaInfo> {
   const limit = env.JOB_SEARCH_MONTHLY_QUOTA;
   const used = row?.usedCount ?? 0;
   const remaining = Math.max(0, limit - used);
-  const configured = Boolean(env.RAPIDAPI_KEY || env.CAREERJET_AFFID);
+  const configured = Boolean(env.OPENWEBNINJA_API_KEY || env.CAREERJET_AFFID);
 
   return {
     limit,
@@ -69,7 +69,7 @@ export async function incrementQuotaUsage(now = new Date()): Promise<SearchQuota
   const limit = env.JOB_SEARCH_MONTHLY_QUOTA;
   const used = updated.usedCount;
   const remaining = Math.max(0, limit - used);
-  const configured = Boolean(env.RAPIDAPI_KEY || env.CAREERJET_AFFID);
+  const configured = Boolean(env.OPENWEBNINJA_API_KEY || env.CAREERJET_AFFID);
 
   return {
     limit,

@@ -253,11 +253,9 @@ describe('API Pencarian Lowongan (/api/job-search)', () => {
     expect(res.body.items[0].title).toBe('Python Backend');
   });
 
-  it('JSearchProvider memanggil endpoint RapidAPI benar, memetakan job_location & job_salary_string, dan tidak membocorkan API key di log saat HTTP 403', async () => {
-    const prevKey = env.RAPIDAPI_KEY;
-    const prevHost = env.RAPIDAPI_HOST;
-    (env as { RAPIDAPI_KEY: string }).RAPIDAPI_KEY = 'RAHASIA_RAPIDAPI_KEY_999';
-    (env as { RAPIDAPI_HOST: string }).RAPIDAPI_HOST = 'jsearch.p.rapidapi.com';
+  it('JSearchProvider memanggil endpoint OpenWeb Ninja search-v2 dengan x-api-key & country=id, dan tidak membocorkan API key di log saat HTTP 403', async () => {
+    const prevKey = env.OPENWEBNINJA_API_KEY;
+    (env as { OPENWEBNINJA_API_KEY: string }).OPENWEBNINJA_API_KEY = 'RAHASIA_OPENWEB_KEY_999';
 
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -265,7 +263,7 @@ describe('API Pencarian Lowongan (/api/job-search)', () => {
     try {
       const provider = new JSearchProvider();
 
-      // 1. Respons sukses dengan job_location & job_salary_string
+      // 1. Respons sukses search-v2 dengan job_location & job_salary_string
       fetchSpy.mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -279,7 +277,7 @@ describe('API Pencarian Lowongan (/api/job-search)', () => {
                 job_description: 'React & TypeScript',
                 job_salary_string: 'Rp 9jt - Rp 12jt',
                 job_apply_link: 'https://tech.id/apply',
-                job_is_remote: false,
+                job_is_remote: true,
               },
             ],
           }),
@@ -290,15 +288,21 @@ describe('API Pencarian Lowongan (/api/job-search)', () => {
       const jobs = await provider.search({
         q: 'react',
         location: 'bandung',
-        workType: 'ALL',
+        workType: 'REMOTE',
         datePosted: 'WEEK',
         page: 1,
       });
 
       const [calledUrl, calledInit] = fetchSpy.mock.calls[0] ?? [];
-      expect(String(calledUrl)).toContain('https://jsearch.p.rapidapi.com/search');
-      expect((calledInit?.headers as Record<string, string>)['X-RapidAPI-Host']).toBe(
-        'jsearch.p.rapidapi.com'
+      const parsedUrl = new URL(String(calledUrl));
+      expect(`${parsedUrl.origin}${parsedUrl.pathname}`).toBe(
+        'https://api.openwebninja.com/jsearch/search-v2'
+      );
+      expect(parsedUrl.searchParams.get('country')).toBe('id');
+      expect(parsedUrl.searchParams.get('query')).toBe('react bandung');
+      expect(parsedUrl.searchParams.get('work_from_home')).toBe('true');
+      expect((calledInit?.headers as Record<string, string>)['x-api-key']).toBe(
+        'RAHASIA_OPENWEB_KEY_999'
       );
       expect(jobs[0].location).toBe('Bandung, ID');
       expect(jobs[0].salaryRange).toBe('Rp 9jt - Rp 12jt');
@@ -306,7 +310,7 @@ describe('API Pencarian Lowongan (/api/job-search)', () => {
       // 2. Respons HTTP 403 yang mengandung key di body tidak boleh membocorkan key ke log atau pesan error
       fetchSpy.mockResolvedValueOnce(
         new Response(
-          JSON.stringify({ message: 'Forbidden for key RAHASIA_RAPIDAPI_KEY_999' }),
+          JSON.stringify({ message: 'Forbidden for key RAHASIA_OPENWEB_KEY_999' }),
           { status: 403, headers: { 'Content-Type': 'application/json' } }
         )
       );
@@ -317,7 +321,7 @@ describe('API Pencarian Lowongan (/api/job-search)', () => {
 
       const loggedText = errorSpy.mock.calls.flat().join(' ');
       expect(loggedText).toContain('HTTP 403');
-      expect(loggedText).not.toContain('RAHASIA_RAPIDAPI_KEY_999');
+      expect(loggedText).not.toContain('RAHASIA_OPENWEB_KEY_999');
       expect(loggedText).toContain('[REDACTED]');
 
       // 3. Respons HTTP 200 dengan status: "ERROR" tetap melempar error
@@ -332,8 +336,7 @@ describe('API Pencarian Lowongan (/api/job-search)', () => {
         provider.search({ q: 'react', location: '', workType: 'ALL', datePosted: 'ALL', page: 1 })
       ).rejects.toThrow(/Query parameter is required/);
     } finally {
-      (env as { RAPIDAPI_KEY: string }).RAPIDAPI_KEY = prevKey;
-      (env as { RAPIDAPI_HOST: string }).RAPIDAPI_HOST = prevHost;
+      (env as { OPENWEBNINJA_API_KEY: string }).OPENWEBNINJA_API_KEY = prevKey;
       fetchSpy.mockRestore();
       errorSpy.mockRestore();
     }
