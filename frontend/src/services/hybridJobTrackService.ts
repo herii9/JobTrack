@@ -40,9 +40,9 @@ import type { MockJobTrackService } from './mockJobTrackService';
 export class HybridJobTrackService implements JobTrackService {
   constructor(private readonly mock: MockJobTrackService) {}
 
-  // [PL11] Dashboard
+  // [PL11] Dashboard — sudah terhubung ke backend API asli.
   getDashboard(): Promise<DashboardSummary> {
-    return this.mock.getDashboard();
+    return apiRequest<DashboardSummary>('/api/dashboard');
   }
 
   // [PL10] Profil & Pengaturan — sudah terhubung ke backend API asli.
@@ -157,21 +157,28 @@ export class HybridJobTrackService implements JobTrackService {
     return this.mock.searchJobs(params);
   }
 
-  // [PL11] Lowongan
+  // [PL11] Lowongan — sudah terhubung ke backend API asli.
   getJobById(jobId: number): Promise<JobDetail> {
-    return this.mock.getJobById(jobId);
+    return apiRequest<JobDetail>(`/api/jobs/${jobId}`);
   }
 
   createJob(input: CreateJobInput): Promise<JobDetail> {
-    return this.mock.createJob(input);
+    return apiRequest<JobDetail>('/api/jobs', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   }
 
   saveJob(jobId: number): Promise<{ job: JobDetail; application: ApplicationItem }> {
-    return this.mock.saveJob(jobId);
+    return apiRequest<{ job: JobDetail; application: ApplicationItem }>(`/api/jobs/${jobId}/save`, {
+      method: 'POST',
+    });
   }
 
   skipJob(jobId: number): Promise<void> {
-    return this.mock.skipJob(jobId);
+    return apiRequest<void>(`/api/jobs/${jobId}/skip`, {
+      method: 'POST',
+    });
   }
 
   // [PL12] Screenshot
@@ -232,16 +239,31 @@ export class HybridJobTrackService implements JobTrackService {
     return this.mock.createGmailDraft(jobId, input);
   }
 
-  // [PL11] Tracker
-  listApplications(params?: ApplicationFilterParams): Promise<ApplicationItem[]> {
-    return this.mock.listApplications(params);
+  // [PL11] Tracker — sudah terhubung ke backend API asli.
+  async listApplications(params?: ApplicationFilterParams): Promise<ApplicationItem[]> {
+    const query = new URLSearchParams();
+    if (params?.status && params.status !== 'ALL') {
+      query.set('status', params.status);
+    }
+    if (params?.search?.trim()) {
+      query.set('search', params.search.trim());
+    }
+    const qs = query.toString();
+    const path = qs ? `/api/applications?${qs}` : '/api/applications';
+    const res = await apiRequest<{ items: ApplicationItem[] }>(path);
+    return res.items;
   }
 
   updateApplication(applicationId: number, input: UpdateApplicationInput): Promise<ApplicationItem> {
-    return this.mock.updateApplication(applicationId, input);
+    return apiRequest<ApplicationItem>(`/api/applications/${applicationId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
   }
 
   markJobAsSubmitted(jobId: number): Promise<ApplicationItem> {
-    return this.mock.markJobAsSubmitted(jobId);
+    return apiRequest<ApplicationItem>(`/api/jobs/${jobId}/mark-submitted`, {
+      method: 'POST',
+    });
   }
 }

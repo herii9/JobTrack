@@ -5,7 +5,10 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { applicationsRouter } from './routes/applications.js';
+import { dashboardRouter } from './routes/dashboard.js';
 import { healthRouter } from './routes/health.js';
+import { jobsRouter } from './routes/jobs.js';
 import { profileRouter } from './routes/profile.js';
 import { settingsRouter } from './routes/settings.js';
 
@@ -19,6 +22,9 @@ export function createApp(): Express {
   app.use('/api/health', healthRouter);
   app.use('/api/profile', profileRouter);
   app.use('/api/settings', settingsRouter);
+  app.use('/api/dashboard', dashboardRouter);
+  app.use('/api/jobs', jobsRouter);
+  app.use('/api/applications', applicationsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
