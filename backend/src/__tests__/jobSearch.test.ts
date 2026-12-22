@@ -6,6 +6,7 @@ import { createApp } from '../app.js';
 import { env } from '../config/env.js';
 import { prisma } from '../lib/prisma.js';
 import type { JobSearchProvider, NormalizedExternalJob } from '../services/jobSearchProvider.js';
+import { JSearchProvider } from '../services/jobSearchProvider.js';
 import { createJobSearchService } from '../services/jobSearchService.js';
 import { getCurrentCycle } from '../services/quotaService.js';
 
@@ -250,5 +251,91 @@ describe('API Pencarian Lowongan (/api/job-search)', () => {
     expect(mockPrimarySearch).not.toHaveBeenCalled();
     expect(mockFallbackSearch).toHaveBeenCalledTimes(1);
     expect(res.body.items[0].title).toBe('Python Backend');
+  });
+
+  it('JSearchProvider memanggil endpoint RapidAPI benar, memetakan job_location & job_salary_string, dan tidak membocorkan API key di log saat HTTP 403', async () => {
+    const prevKey = env.RAPIDAPI_KEY;
+    const prevHost = env.RAPIDAPI_HOST;
+    (env as { RAPIDAPI_KEY: string }).RAPIDAPI_KEY = 'RAHASIA_RAPIDAPI_KEY_999';
+    (env as { RAPIDAPI_HOST: string }).RAPIDAPI_HOST = 'jsearch.p.rapidapi.com';
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      const provider = new JSearchProvider();
+
+      // 1. Respons sukses dengan job_location & job_salary_string
+      fetchSpy.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            status: 'OK',
+            data: [
+              {
+                job_id: 'js-1',
+                job_title: 'React Dev',
+                employer_name: 'Tech ID',
+                job_location: 'Bandung, ID',
+                job_description: 'React & TypeScript',
+                job_salary_string: 'Rp 9jt - Rp 12jt',
+                job_apply_link: 'https://tech.id/apply',
+                job_is_remote: false,
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+      const jobs = await provider.search({
+        q: 'react',
+        location: 'bandung',
+        workType: 'ALL',
+        datePosted: 'WEEK',
+        page: 1,
+      });
+
+      const [calledUrl, calledInit] = fetchSpy.mock.calls[0] ?? [];
+      expect(String(calledUrl)).toContain('https://jsearch.p.rapidapi.com/search');
+      expect((calledInit?.headers as Record<string, string>)['X-RapidAPI-Host']).toBe(
+        'jsearch.p.rapidapi.com'
+      );
+      expect(jobs[0].location).toBe('Bandung, ID');
+      expect(jobs[0].salaryRange).toBe('Rp 9jt - Rp 12jt');
+
+      // 2. Respons HTTP 403 yang mengandung key di body tidak boleh membocorkan key ke log atau pesan error
+      fetchSpy.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ message: 'Forbidden for key RAHASIA_RAPIDAPI_KEY_999' }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+      await expect(
+        provider.search({ q: 'react', location: '', workType: 'ALL', datePosted: 'ALL', page: 1 })
+      ).rejects.toThrow(/HTTP 403/);
+
+      const loggedText = errorSpy.mock.calls.flat().join(' ');
+      expect(loggedText).toContain('HTTP 403');
+      expect(loggedText).not.toContain('RAHASIA_RAPIDAPI_KEY_999');
+      expect(loggedText).toContain('[REDACTED]');
+
+      // 3. Respons HTTP 200 dengan status: "ERROR" tetap melempar error
+      fetchSpy.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ status: 'ERROR', error: { message: 'Query parameter is required.' } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+      await expect(
+        provider.search({ q: 'react', location: '', workType: 'ALL', datePosted: 'ALL', page: 1 })
+      ).rejects.toThrow(/Query parameter is required/);
+    } finally {
+      (env as { RAPIDAPI_KEY: string }).RAPIDAPI_KEY = prevKey;
+      (env as { RAPIDAPI_HOST: string }).RAPIDAPI_HOST = prevHost;
+      fetchSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
   });
 });

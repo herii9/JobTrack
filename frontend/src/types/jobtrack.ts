@@ -154,6 +154,9 @@ export interface JobSearchResponse {
   items: JobDetail[];
   quota: SearchQuotaInfo;
   quotaExhausted: boolean;
+  fromCache?: boolean;
+  fallbackFromDb?: boolean;
+  errorMessage?: string;
 }
 
 export interface CreateJobInput {

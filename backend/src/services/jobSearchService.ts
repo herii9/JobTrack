@@ -41,6 +41,7 @@ export interface JobSearchResult {
   quotaExhausted: boolean;
   fromCache: boolean;
   fallbackFromDb?: boolean;
+  errorMessage?: string;
 }
 
 export interface JobSearchService {
@@ -295,13 +296,17 @@ export function createJobSearchService(
 
       let rawJobs: NormalizedExternalJob[] | null = null;
       let usedPrimaryQuota = false;
+      let lastErrorMessage: string | undefined;
 
       // Coba penyedia utama (JSearch) hanya bila terkonfigurasi dan kuota masih tersisa.
       if (primaryProvider.isConfigured() && !currentQuota.exhausted) {
         try {
           rawJobs = await primaryProvider.search({ q, location, workType, datePosted, page });
           usedPrimaryQuota = true;
-        } catch {
+        } catch (err) {
+          lastErrorMessage =
+            err instanceof Error ? err.message : 'Gagal menghubungi penyedia pencarian utama.';
+          console.error(`[JobSearch] ${primaryProvider.name} gagal: ${lastErrorMessage}`);
           rawJobs = null;
         }
       }
@@ -310,7 +315,11 @@ export function createJobSearchService(
       if (rawJobs === null && fallbackProvider.isConfigured()) {
         try {
           rawJobs = await fallbackProvider.search({ q, location, workType, datePosted, page });
-        } catch {
+        } catch (err) {
+          const fallbackMsg =
+            err instanceof Error ? err.message : 'Gagal menghubungi fallback Careerjet.';
+          console.error(`[JobSearch] ${fallbackProvider.name} gagal: ${fallbackMsg}`);
+          lastErrorMessage = lastErrorMessage ?? fallbackMsg;
           rawJobs = null;
         }
       }
@@ -330,6 +339,9 @@ export function createJobSearchService(
           quotaExhausted: currentQuota.exhausted,
           fromCache: false,
           fallbackFromDb: true,
+          ...(lastErrorMessage && !currentQuota.exhausted
+            ? { errorMessage: lastErrorMessage }
+            : {}),
         };
       }
 

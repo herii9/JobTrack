@@ -85,6 +85,13 @@ export function SearchJobsPage() {
         setItems(res.items);
         setAppliedFilters(target);
 
+        if (res.fallbackFromDb && !res.quotaExhausted) {
+          setErrorMessage(
+            res.errorMessage ??
+              'Pencarian ke sumber lowongan sedang gagal. Menampilkan hasil tersimpan dari database.'
+          );
+        }
+
         if (isDemoQuotaExhausted) {
           setQuota({
             ...res.quota,

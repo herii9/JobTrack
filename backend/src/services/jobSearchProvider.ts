@@ -68,6 +68,37 @@ function detectApplyInfo(rawLink: string, description: string): {
   return { applyMethod: 'PORTAL', applyTarget: rawLink?.trim() || 'https://example.com' };
 }
 
+/** Menghapus nilai API key dari teks galat sebelum dicatat ke log atau dikirim ke UI. */
+function sanitizeErrorText(raw: string, secret: string): string {
+  const trimmed = raw.trim().slice(0, 300);
+  if (!secret) return trimmed;
+  return trimmed.split(secret).join('[REDACTED]');
+}
+
+/** Mengekstrak pesan galat singkat dari body respons HTTP penyedia lowongan. */
+async function readProviderErrorMessage(response: Response, secret: string): Promise<string> {
+  try {
+    const text = await response.text();
+    if (!text) return response.statusText || 'Respons kosong';
+    try {
+      const json = JSON.parse(text) as { message?: unknown; error?: { message?: unknown } | string };
+      const msg =
+        typeof json.error === 'object' && json.error?.message
+          ? String(json.error.message)
+          : typeof json.error === 'string'
+            ? json.error
+            : json.message
+              ? String(json.message)
+              : text;
+      return sanitizeErrorText(msg, secret);
+    } catch {
+      return sanitizeErrorText(text, secret);
+    }
+  } catch {
+    return response.statusText || 'Gagal membaca respons galat';
+  }
+}
+
 /** Implementasi default penyedia JSearch melalui RapidAPI (timeout 10 detik, tanpa logging API key). */
 export class JSearchProvider implements JobSearchProvider {
   readonly name = 'JSearch';
@@ -105,16 +136,34 @@ export class JSearchProvider implements JobSearchProvider {
     });
 
     if (!response.ok) {
+      const detail = await readProviderErrorMessage(response, env.RAPIDAPI_KEY);
+      // Catat status dan pesan galat untuk diagnosa tanpa pernah mencatat RAPIDAPI_KEY.
+      console.error(`[JSearch] HTTP ${response.status}: ${detail}`);
       throw new AppError(
         502,
         'JOB_SEARCH_UPSTREAM_ERROR',
-        'Penyedia pencarian lowongan sedang tidak dapat diakses.'
+        `Pencarian JSearch gagal (HTTP ${response.status}): ${detail}`
       );
     }
 
     const payload = (await response.json()) as {
+      status?: string;
+      error?: { message?: unknown; code?: unknown } | string;
       data?: Array<Record<string, unknown>>;
     };
+
+    if (payload.status === 'ERROR') {
+      const rawMsg =
+        typeof payload.error === 'object' && payload.error?.message
+          ? String(payload.error.message)
+          : typeof payload.error === 'string'
+            ? payload.error
+            : 'Permintaan ditolak oleh JSearch.';
+      const detail = sanitizeErrorText(rawMsg, env.RAPIDAPI_KEY);
+      console.error(`[JSearch] status=ERROR: ${detail}`);
+      throw new AppError(502, 'JOB_SEARCH_UPSTREAM_ERROR', `Pencarian JSearch gagal: ${detail}`);
+    }
+
     const rows = Array.isArray(payload.data) ? payload.data : [];
 
     return rows.map((item, idx) => {
@@ -122,7 +171,9 @@ export class JSearchProvider implements JobSearchProvider {
       const company = String(item.employer_name ?? '').trim() || 'Perusahaan';
       const city = String(item.job_city ?? '').trim();
       const country = String(item.job_country ?? '').trim();
-      const location = [city, country].filter(Boolean).join(', ') || query.location || 'Indonesia';
+      const jobLocation = String(item.job_location ?? '').trim();
+      const location =
+        jobLocation || [city, country].filter(Boolean).join(', ') || query.location || 'Indonesia';
       const description = String(item.job_description ?? '').trim();
       const highlights = item.job_highlights as { Qualifications?: unknown } | undefined;
       const qualifications = Array.isArray(highlights?.Qualifications)
@@ -134,10 +185,12 @@ export class JSearchProvider implements JobSearchProvider {
       const minSal = typeof item.job_min_salary === 'number' ? item.job_min_salary : null;
       const maxSal = typeof item.job_max_salary === 'number' ? item.job_max_salary : null;
       const currency = String(item.job_salary_currency ?? 'IDR');
+      const salaryString =
+        typeof item.job_salary_string === 'string' ? item.job_salary_string.trim() : '';
       const salaryRange =
         minSal && maxSal
           ? `${currency} ${minSal.toLocaleString('id-ID')} – ${maxSal.toLocaleString('id-ID')}`
-          : null;
+          : salaryString || null;
 
       const postedIso =
         typeof item.job_posted_at_datetime_utc === 'string'
