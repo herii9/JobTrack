@@ -572,7 +572,8 @@ export class MockJobTrackService implements JobTrackService {
           jobId,
           applyMethod: job.applyMethod,
           applyTarget: job.applyTarget,
-          cvMarkdown: `# ${this.state.profile.identity.fullName}\n${this.state.profile.identity.location} | ${this.state.profile.identity.email}\n\n## Ringkasan\n${this.state.profile.identity.summary}`,
+          // Memakai konvensi Markdown CV ATS (pl8b): nama kapital dan heading bagian kapital.
+          cvMarkdown: `# ${this.state.profile.identity.fullName.toUpperCase()}\n${this.state.profile.identity.location} | ${this.state.profile.identity.email}\n\n## RINGKASAN PROFIL\n${this.state.profile.identity.summary}`,
           coverLetterMarkdown: `Yth. Tim Rekrutmen ${job.company},\n\nSaya ${this.state.profile.identity.fullName} melamar posisi ${job.title}.`,
           emailTo: job.applyMethod === 'EMAIL' ? job.applyTarget : '',
           emailSubject:

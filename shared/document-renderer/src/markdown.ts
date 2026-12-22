@@ -77,7 +77,25 @@ export function renderMarkdownToAtsHtml(markdown: string): string {
       flushList();
       flushParagraph();
       const level = headingMatch[1].length;
-      const text = renderInline(escapeHtml(headingMatch[2]));
+      const rawContent = headingMatch[2];
+
+      // Konvensi entri CV (pl8b): "### Judul || Periode" dirender satu baris kiri-kanan agar judul dan periode rapi.
+      // Escape dan format inline dijalankan pada masing-masing sisi sebelum dirakit agar tetap aman terhadap XSS.
+      if (level === 3) {
+        const sepIndex = rawContent.indexOf(' || ');
+        if (sepIndex !== -1) {
+          const titleRaw = rawContent.slice(0, sepIndex).trim();
+          const periodRaw = rawContent.slice(sepIndex + 4).trim();
+          const titleHtml = renderInline(escapeHtml(titleRaw));
+          const periodHtml = renderInline(escapeHtml(periodRaw));
+          blocks.push(
+            `<h3 class="jt-entry"><span class="jt-entry-title">${titleHtml}</span><span class="jt-entry-period">${periodHtml}</span></h3>`
+          );
+          continue;
+        }
+      }
+
+      const text = renderInline(escapeHtml(rawContent));
       blocks.push(`<h${level}>${text}</h${level}>`);
       continue;
     }

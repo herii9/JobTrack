@@ -3,6 +3,8 @@
 import { escapeHtml, renderMarkdownToAtsHtml } from './markdown.js';
 import type { PrintableOptions, RenderDocumentInput } from './types.js';
 
+// Liberation Serif disertakan sebagai padanan metrik Times New Roman yang umum tersedia di server Linux tempat Puppeteer berjalan.
+// Pengecualian terbatas: .jt-entry memakai display:flex hanya untuk satu baris h3 (judul kiri, periode kanan); urutan DOM tetap Judul lalu Periode agar ramah ATS.
 /** Stylesheet satu kolom tanpa grid/multi-kolom/float agar teks PDF tetap dapat diseleksi dan terbaca ATS. */
 export const DOCUMENT_TEMPLATE_CSS = `
 .jt-doc {
@@ -24,16 +26,6 @@ export const DOCUMENT_TEMPLATE_CSS = `
   font-weight: 600;
   color: #0F172A;
   margin: 16px 0 6px 0;
-}
-.jt-doc--cv h2 {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #1E3A8A;
-  border-bottom: 1px solid #E2E8F0;
-  padding-bottom: 4px;
-  margin: 16px 0 8px 0;
 }
 .jt-doc h3 {
   font-size: 13px;
@@ -66,6 +58,72 @@ export const DOCUMENT_TEMPLATE_CSS = `
   font-weight: 600;
   color: #0F172A;
 }
+.jt-doc--cv {
+  font-family: "Times New Roman", "Liberation Serif", Times, serif;
+  font-size: 12pt;
+  line-height: 1.35;
+  color: #000000;
+}
+.jt-doc--cv h1 {
+  font-size: 18pt;
+  font-weight: 700;
+  text-align: center;
+  color: #000000;
+  margin: 0 0 4px 0;
+}
+.jt-doc--cv h1 + p {
+  text-align: center;
+  font-size: 12pt;
+  color: #000000;
+  margin: 0 0 10px 0;
+}
+.jt-doc--cv h2 {
+  font-size: 12pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #000000;
+  border-bottom: 1px solid #CBD5E1;
+  padding-bottom: 2px;
+  margin: 14px 0 6px 0;
+}
+.jt-doc--cv h3 {
+  font-size: 12pt;
+  font-weight: 700;
+  color: #000000;
+  margin: 8px 0 2px 0;
+}
+.jt-doc--cv .jt-entry {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.jt-doc--cv .jt-entry-title {
+  font-weight: 700;
+}
+.jt-doc--cv .jt-entry-period {
+  font-style: italic;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.jt-doc--cv p,
+.jt-doc--cv ul {
+  color: #000000;
+  margin: 0 0 6px 0;
+}
+/* Tailwind preflight menghapus list-style bawaan pada pratinjau UI, sedangkan PDF Puppeteer tidak memakai Tailwind; pastikan bullet tetap konsisten di keduanya. */
+.jt-doc--cv ul {
+  list-style: disc;
+  padding-left: 1.5em;
+}
+.jt-doc--cv strong {
+  color: #000000;
+  font-weight: 700;
+}
+.jt-doc--cv a {
+  color: #000000;
+  text-decoration: underline;
+}
 .jt-doc-email-meta {
   border-bottom: 1px solid #E2E8F0;
   padding-bottom: 10px;
@@ -83,7 +141,7 @@ export const DOCUMENT_TEMPLATE_CSS = `
 }
 @page {
   size: A4;
-  margin: 16mm 18mm;
+  margin: 15mm 20mm;
 }
 @media print {
   body {
