@@ -1,4 +1,4 @@
-// Delegasi service hibrida agar fitur pl10–pl16 dapat dipindahkan ke API asli satu per satu tanpa memutus fitur lain.
+// Implementasi penuh 100% HTTP JobTrackService (cutover final pl16, tanpa fallback mock di runtime produksi).
 
 import type {
   AiSuggestionItem,
@@ -35,17 +35,14 @@ import type {
 } from '../types/jobtrack';
 import { apiDownloadBlob, apiRequest, apiUpload } from './httpClient';
 import type { JobTrackService } from './jobTrackService';
-import type { MockJobTrackService } from './mockJobTrackService';
 
-export class HybridJobTrackService implements JobTrackService {
-  constructor(private readonly mock: MockJobTrackService) {}
-
-  // [PL11] Dashboard — sudah terhubung ke backend API asli.
+export class HttpJobTrackService implements JobTrackService {
+  // Dashboard
   getDashboard(): Promise<DashboardSummary> {
     return apiRequest<DashboardSummary>('/api/dashboard');
   }
 
-  // [PL10] Profil & Pengaturan — sudah terhubung ke backend API asli.
+  // Profil & Pengaturan
   getProfile(): Promise<ProfileData> {
     return apiRequest<ProfileData>('/api/profile');
   }
@@ -148,16 +145,24 @@ export class HybridJobTrackService implements JobTrackService {
     });
   }
 
-  // [PL16] Pencarian Lowongan & Kuota
+  // Pencarian Lowongan & Kuota
   getSearchQuota(): Promise<SearchQuotaInfo> {
-    return this.mock.getSearchQuota();
+    return apiRequest<SearchQuotaInfo>('/api/job-search/quota');
   }
 
   searchJobs(params: JobSearchParams): Promise<JobSearchResponse> {
-    return this.mock.searchJobs(params);
+    const query = new URLSearchParams();
+    if (params.q?.trim()) query.set('q', params.q.trim());
+    if (params.location?.trim()) query.set('location', params.location.trim());
+    if (params.workType && params.workType !== 'ALL') query.set('workType', params.workType);
+    if (params.datePosted && params.datePosted !== 'ALL') query.set('datePosted', params.datePosted);
+    if (params.sort) query.set('sort', params.sort);
+    if (params.triggerSearch) query.set('triggerSearch', 'true');
+    const qs = query.toString();
+    return apiRequest<JobSearchResponse>(qs ? `/api/job-search?${qs}` : '/api/job-search');
   }
 
-  // [PL11] Lowongan — sudah terhubung ke backend API asli.
+  // Lowongan
   getJobById(jobId: number): Promise<JobDetail> {
     return apiRequest<JobDetail>(`/api/jobs/${jobId}`);
   }
@@ -181,7 +186,7 @@ export class HybridJobTrackService implements JobTrackService {
     });
   }
 
-  // [PL12] Screenshot — sudah terhubung ke backend API asli.
+  // Screenshot
   extractScreenshots(files: File[]): Promise<ScreenshotExtractionResult> {
     const formData = new FormData();
     files.forEach((file) => {
@@ -199,7 +204,7 @@ export class HybridJobTrackService implements JobTrackService {
     });
   }
 
-  // [PL13] Saran AI & Dokumen — sudah terhubung ke backend API asli.
+  // Saran AI & Dokumen
   getSuggestions(jobId: number): Promise<JobSuggestionsResponse> {
     return apiRequest<JobSuggestionsResponse>(`/api/jobs/${jobId}/suggestions`);
   }
@@ -238,12 +243,12 @@ export class HybridJobTrackService implements JobTrackService {
     });
   }
 
-  // [PL14] PDF — sudah terhubung ke backend API asli (Puppeteer + @jobtrack/document-renderer).
+  // PDF ATS-friendly
   downloadDocumentPdf(jobId: number, docType: PdfDocType): Promise<Blob> {
     return apiDownloadBlob(`/api/jobs/${jobId}/documents/pdf/${docType}`);
   }
 
-  // [PL15] Draft Gmail — sudah terhubung ke backend API asli (scope gmail.compose saja, tanpa send).
+  // Draft Gmail (scope gmail.compose saja, tanpa send)
   getGmailAuthUrl(): Promise<{ authUrl: string }> {
     return apiRequest<{ authUrl: string }>('/api/gmail/auth-url');
   }
@@ -261,7 +266,7 @@ export class HybridJobTrackService implements JobTrackService {
     });
   }
 
-  // [PL11] Tracker — sudah terhubung ke backend API asli.
+  // Tracker
   async listApplications(params?: ApplicationFilterParams): Promise<ApplicationItem[]> {
     const query = new URLSearchParams();
     if (params?.status && params.status !== 'ALL') {

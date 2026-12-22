@@ -4,7 +4,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ProfileProvider } from '../../context/ProfileContext';
-import { mockJobTrackService } from '../../services';
+import { jobTrackService } from '../../services';
+import type { MockJobTrackService } from '../../services/mockJobTrackService';
 import { DashboardPage } from '../DashboardPage';
 
 function renderDashboard(initialEntry = '/') {
@@ -95,6 +96,6 @@ describe('DashboardPage', () => {
     expect(screen.getByRole('button', { name: 'Tambah dari Screenshot' })).toBeInTheDocument();
 
     // Pastikan tidak memengaruhi state normal setelah test selesai.
-    mockJobTrackService.setEmptyMode(false);
+    (jobTrackService as MockJobTrackService).setEmptyMode(false);
   });
 });

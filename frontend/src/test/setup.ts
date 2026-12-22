@@ -1,16 +1,17 @@
 import '@testing-library/jest-dom';
 import { beforeEach, vi } from 'vitest';
 
+import type { MockJobTrackService } from '../services/mockJobTrackService';
+
 vi.mock('../services/index', async () => {
   const { MockJobTrackService } = await import('../services/mockJobTrackService');
   const mock = new MockJobTrackService();
   return {
-    mockJobTrackService: mock,
     jobTrackService: mock,
   };
 });
 
 beforeEach(async () => {
-  const { mockJobTrackService } = await import('../services/index');
-  mockJobTrackService.reset();
+  const { jobTrackService } = await import('../services/index');
+  (jobTrackService as MockJobTrackService).reset();
 });
