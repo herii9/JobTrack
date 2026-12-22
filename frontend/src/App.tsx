@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ProfileProvider } from './context/ProfileContext';
 import { DashboardPage } from './pages/DashboardPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { ReviewSuggestionsPage } from './pages/ReviewSuggestionsPage';
 import { SearchJobsPage } from './pages/SearchJobsPage';
 
 export function App() {
@@ -20,16 +21,7 @@ export function App() {
             />
           }
         />
-        <Route
-          path="/lowongan/:jobId/saran"
-          element={
-            <PlaceholderPage
-              title="Tinjau Saran"
-              description="Peninjauan skill cocok, skill kurang, dan saran perubahan CV serta Cover Letter akan dibangun pada tahap berikutnya."
-              activeNavOverride="cari"
-            />
-          }
-        />
+        <Route path="/lowongan/:jobId/saran" element={<ReviewSuggestionsPage />} />
         <Route
           path="/lowongan/:jobId/dokumen"
           element={
