@@ -6,6 +6,8 @@ import helmet from 'helmet';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { healthRouter } from './routes/health.js';
+import { profileRouter } from './routes/profile.js';
+import { settingsRouter } from './routes/settings.js';
 
 export function createApp(): Express {
   const app = express();
@@ -15,6 +17,8 @@ export function createApp(): Express {
   app.use(express.json({ limit: '2mb' }));
 
   app.use('/api/health', healthRouter);
+  app.use('/api/profile', profileRouter);
+  app.use('/api/settings', settingsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

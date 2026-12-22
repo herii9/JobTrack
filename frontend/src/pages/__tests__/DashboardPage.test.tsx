@@ -30,7 +30,8 @@ describe('DashboardPage', () => {
     renderDashboard('/');
 
     expect(await screen.findByRole('heading', { name: 'Selamat pagi, Dimas' })).toBeInTheDocument();
-    expect(screen.getByText('34 lamaran')).toBeInTheDocument();
+    // Tunggu getDashboard() selesai sebelum memeriksa angka total dan kartu statistik.
+    expect(await screen.findByText('34 lamaran')).toBeInTheDocument();
 
     const expectedStats: Array<[string, string]> = [
       ['Disimpan', '12'],

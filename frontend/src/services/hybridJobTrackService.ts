@@ -33,6 +33,7 @@ import type {
   UpdateSettingsInput,
   UpdateSuggestionDecisionInput,
 } from '../types/jobtrack';
+import { apiRequest } from './httpClient';
 import type { JobTrackService } from './jobTrackService';
 import type { MockJobTrackService } from './mockJobTrackService';
 
@@ -44,69 +45,107 @@ export class HybridJobTrackService implements JobTrackService {
     return this.mock.getDashboard();
   }
 
-  // [PL10] Profil & Pengaturan
+  // [PL10] Profil & Pengaturan — sudah terhubung ke backend API asli.
   getProfile(): Promise<ProfileData> {
-    return this.mock.getProfile();
+    return apiRequest<ProfileData>('/api/profile');
   }
 
   updateIdentity(input: ProfileIdentity): Promise<ProfileIdentity> {
-    return this.mock.updateIdentity(input);
+    return apiRequest<ProfileIdentity>('/api/profile/identity', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
   }
 
   createEducation(input: EducationInput): Promise<EducationItem> {
-    return this.mock.createEducation(input);
+    return apiRequest<EducationItem>('/api/profile/educations', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   }
 
   updateEducation(id: number, input: EducationInput): Promise<EducationItem> {
-    return this.mock.updateEducation(id, input);
+    return apiRequest<EducationItem>(`/api/profile/educations/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
   }
 
   deleteEducation(id: number): Promise<void> {
-    return this.mock.deleteEducation(id);
+    return apiRequest<void>(`/api/profile/educations/${id}`, {
+      method: 'DELETE',
+    });
   }
 
   createSkill(input: SkillInput): Promise<SkillItem> {
-    return this.mock.createSkill(input);
+    return apiRequest<SkillItem>('/api/profile/skills', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   }
 
   updateSkill(id: number, input: SkillInput): Promise<SkillItem> {
-    return this.mock.updateSkill(id, input);
+    return apiRequest<SkillItem>(`/api/profile/skills/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
   }
 
   deleteSkill(id: number): Promise<void> {
-    return this.mock.deleteSkill(id);
+    return apiRequest<void>(`/api/profile/skills/${id}`, {
+      method: 'DELETE',
+    });
   }
 
   createExperience(input: ExperienceInput): Promise<ExperienceItem> {
-    return this.mock.createExperience(input);
+    return apiRequest<ExperienceItem>('/api/profile/experiences', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   }
 
   updateExperience(id: number, input: ExperienceInput): Promise<ExperienceItem> {
-    return this.mock.updateExperience(id, input);
+    return apiRequest<ExperienceItem>(`/api/profile/experiences/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
   }
 
   deleteExperience(id: number): Promise<void> {
-    return this.mock.deleteExperience(id);
+    return apiRequest<void>(`/api/profile/experiences/${id}`, {
+      method: 'DELETE',
+    });
   }
 
   createProject(input: ProjectInput): Promise<ProjectItem> {
-    return this.mock.createProject(input);
+    return apiRequest<ProjectItem>('/api/profile/projects', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   }
 
   updateProject(id: number, input: ProjectInput): Promise<ProjectItem> {
-    return this.mock.updateProject(id, input);
+    return apiRequest<ProjectItem>(`/api/profile/projects/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
   }
 
   deleteProject(id: number): Promise<void> {
-    return this.mock.deleteProject(id);
+    return apiRequest<void>(`/api/profile/projects/${id}`, {
+      method: 'DELETE',
+    });
   }
 
   getSettings(): Promise<SettingsData> {
-    return this.mock.getSettings();
+    return apiRequest<SettingsData>('/api/settings');
   }
 
   updateSettings(input: UpdateSettingsInput): Promise<SettingsData> {
-    return this.mock.updateSettings(input);
+    return apiRequest<SettingsData>('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
   }
 
   // [PL16] Pencarian Lowongan & Kuota
