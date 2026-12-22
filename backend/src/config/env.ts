@@ -16,6 +16,7 @@ const envSchema = z.object({
 
   RAPIDAPI_KEY: z.string().default(''),
   RAPIDAPI_HOST: z.string().default('jsearch.p.rapidapi.com'),
+  CAREERJET_AFFID: z.string().default(''),
   JOB_SEARCH_MONTHLY_QUOTA: z.coerce.number().int().min(1).default(200),
   JOB_SEARCH_RESET_DAY: z.coerce.number().int().min(1).max(28).default(1),
 

@@ -1,0 +1,233 @@
+// Adapter pencarian lowongan (JSearch via RapidAPI dan fallback Careerjet).
+// Privasi: permintaan ke API eksternal HANYA berisi kata kunci, lokasi, dan filter — tanpa data profil atau log API key.
+
+import type { ApplyMethod, WorkType } from '@prisma/client';
+import { env } from '../config/env.js';
+import { AppError } from '../lib/errors.js';
+
+export type DatePostedFilter = 'ALL' | 'TODAY' | '3DAYS' | 'WEEK' | 'MONTH';
+
+export interface ProviderSearchQuery {
+  q: string;
+  location: string;
+  workType: WorkType | 'ALL';
+  datePosted: DatePostedFilter;
+  page: number;
+}
+
+export interface NormalizedExternalJob {
+  externalId: string;
+  title: string;
+  company: string;
+  location: string;
+  workType: WorkType;
+  description: string;
+  requirements: string[];
+  salaryRange: string | null;
+  applyMethod: ApplyMethod;
+  applyTarget: string;
+  deadline: string | null;
+  postedAt: string | null;
+}
+
+export interface JobSearchProvider {
+  readonly name: string;
+  isConfigured(): boolean;
+  search(query: ProviderSearchQuery): Promise<NormalizedExternalJob[]>;
+}
+
+const DATE_POSTED_MAP: Record<DatePostedFilter, string> = {
+  ALL: 'all',
+  TODAY: 'today',
+  '3DAYS': '3days',
+  WEEK: 'week',
+  MONTH: 'month',
+};
+
+const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
+
+function detectWorkType(text: string, isRemoteFlag?: boolean): WorkType {
+  if (isRemoteFlag) return 'REMOTE';
+  const lower = text.toLowerCase();
+  if (lower.includes('remote') || lower.includes('wfh')) return 'REMOTE';
+  if (lower.includes('hybrid')) return 'HYBRID';
+  return 'ONSITE';
+}
+
+function detectApplyInfo(rawLink: string, description: string): {
+  applyMethod: ApplyMethod;
+  applyTarget: string;
+} {
+  if (rawLink && /^https?:\/\//i.test(rawLink.trim())) {
+    return { applyMethod: 'PORTAL', applyTarget: rawLink.trim() };
+  }
+  const emailMatch = EMAIL_PATTERN.exec(description);
+  if (emailMatch) {
+    return { applyMethod: 'EMAIL', applyTarget: emailMatch[0] };
+  }
+  return { applyMethod: 'PORTAL', applyTarget: rawLink?.trim() || 'https://example.com' };
+}
+
+/** Implementasi default penyedia JSearch melalui RapidAPI (timeout 10 detik, tanpa logging API key). */
+export class JSearchProvider implements JobSearchProvider {
+  readonly name = 'JSearch';
+
+  isConfigured(): boolean {
+    return Boolean(env.RAPIDAPI_KEY);
+  }
+
+  async search(query: ProviderSearchQuery): Promise<NormalizedExternalJob[]> {
+    if (!env.RAPIDAPI_KEY) {
+      throw new AppError(
+        503,
+        'JOB_SEARCH_NOT_CONFIGURED',
+        'Sumber pencarian lowongan belum dikonfigurasi pada server.'
+      );
+    }
+
+    const combinedQuery = [query.q.trim(), query.location.trim()].filter(Boolean).join(' ');
+    const url = new URL(`https://${env.RAPIDAPI_HOST}/search`);
+    url.searchParams.set('query', combinedQuery || 'developer Indonesia');
+    url.searchParams.set('page', String(query.page));
+    url.searchParams.set('num_pages', '1');
+    url.searchParams.set('date_posted', DATE_POSTED_MAP[query.datePosted] ?? 'all');
+    if (query.workType === 'REMOTE') {
+      url.searchParams.set('remote_jobs_only', 'true');
+    }
+
+    const response = await fetch(url.toString(), {
+      method: 'GET',
+      headers: {
+        'X-RapidAPI-Key': env.RAPIDAPI_KEY,
+        'X-RapidAPI-Host': env.RAPIDAPI_HOST,
+      },
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    if (!response.ok) {
+      throw new AppError(
+        502,
+        'JOB_SEARCH_UPSTREAM_ERROR',
+        'Penyedia pencarian lowongan sedang tidak dapat diakses.'
+      );
+    }
+
+    const payload = (await response.json()) as {
+      data?: Array<Record<string, unknown>>;
+    };
+    const rows = Array.isArray(payload.data) ? payload.data : [];
+
+    return rows.map((item, idx) => {
+      const title = String(item.job_title ?? '').trim() || 'Posisi Tidak Disebutkan';
+      const company = String(item.employer_name ?? '').trim() || 'Perusahaan';
+      const city = String(item.job_city ?? '').trim();
+      const country = String(item.job_country ?? '').trim();
+      const location = [city, country].filter(Boolean).join(', ') || query.location || 'Indonesia';
+      const description = String(item.job_description ?? '').trim();
+      const highlights = item.job_highlights as { Qualifications?: unknown } | undefined;
+      const qualifications = Array.isArray(highlights?.Qualifications)
+        ? highlights.Qualifications.filter((q): q is string => typeof q === 'string')
+        : [];
+      const applyLink = String(item.job_apply_link ?? '').trim();
+      const { applyMethod, applyTarget } = detectApplyInfo(applyLink, description);
+
+      const minSal = typeof item.job_min_salary === 'number' ? item.job_min_salary : null;
+      const maxSal = typeof item.job_max_salary === 'number' ? item.job_max_salary : null;
+      const currency = String(item.job_salary_currency ?? 'IDR');
+      const salaryRange =
+        minSal && maxSal
+          ? `${currency} ${minSal.toLocaleString('id-ID')} – ${maxSal.toLocaleString('id-ID')}`
+          : null;
+
+      const postedIso =
+        typeof item.job_posted_at_datetime_utc === 'string'
+          ? item.job_posted_at_datetime_utc.slice(0, 10)
+          : null;
+
+      return {
+        externalId: String(item.job_id ?? `jsearch-${idx}-${title}-${company}`),
+        title,
+        company,
+        location,
+        workType: detectWorkType(`${title} ${location} ${description}`, Boolean(item.job_is_remote)),
+        description,
+        requirements: qualifications,
+        salaryRange,
+        applyMethod,
+        applyTarget,
+        deadline: null,
+        postedAt: postedIso,
+      };
+    });
+  }
+}
+
+/** Implementasi fallback penyedia Careerjet (hanya aktif bila CAREERJET_AFFID diisi di .env). */
+export class CareerjetProvider implements JobSearchProvider {
+  readonly name = 'Careerjet';
+
+  isConfigured(): boolean {
+    return Boolean(env.CAREERJET_AFFID);
+  }
+
+  async search(query: ProviderSearchQuery): Promise<NormalizedExternalJob[]> {
+    if (!env.CAREERJET_AFFID) {
+      throw new AppError(
+        503,
+        'JOB_SEARCH_NOT_CONFIGURED',
+        'Fallback pencarian Careerjet belum dikonfigurasi.'
+      );
+    }
+
+    const url = new URL('http://public.api.careerjet.net/search');
+    url.searchParams.set('affid', env.CAREERJET_AFFID);
+    url.searchParams.set('locale_code', 'id_ID');
+    url.searchParams.set('keywords', query.q.trim() || 'developer');
+    if (query.location.trim()) {
+      url.searchParams.set('location', query.location.trim());
+    }
+    url.searchParams.set('page', String(query.page));
+
+    const response = await fetch(url.toString(), {
+      method: 'GET',
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    if (!response.ok) {
+      throw new AppError(
+        502,
+        'JOB_SEARCH_UPSTREAM_ERROR',
+        'Fallback Careerjet sedang tidak dapat diakses.'
+      );
+    }
+
+    const payload = (await response.json()) as {
+      jobs?: Array<Record<string, unknown>>;
+    };
+    const rows = Array.isArray(payload.jobs) ? payload.jobs : [];
+
+    return rows.map((item, idx) => {
+      const title = String(item.title ?? '').trim() || 'Posisi Tidak Disebutkan';
+      const company = String(item.company ?? '').trim() || 'Perusahaan';
+      const location = String(item.locations ?? '').trim() || 'Indonesia';
+      const description = String(item.description ?? '').trim();
+      const applyLink = String(item.url ?? '').trim();
+      const { applyMethod, applyTarget } = detectApplyInfo(applyLink, description);
+
+      return {
+        externalId: `careerjet-${idx}-${title}-${company}-${location}`.slice(0, 191),
+        title,
+        company,
+        location,
+        workType: detectWorkType(`${title} ${location} ${description}`),
+        description,
+        requirements: [],
+        salaryRange: item.salary ? String(item.salary) : null,
+        applyMethod,
+        applyTarget,
+        deadline: null,
+        postedAt: null,
+      };
+    });
+  }
+}
