@@ -263,31 +263,33 @@ describe('API Pencarian Lowongan (/api/job-search)', () => {
     try {
       const provider = new JSearchProvider();
 
-      // 1. Respons sukses search-v2 dengan job_location & job_salary_string
+      // 1. Respons sukses search-v2 memakai format data.jobs[] dengan job_location & job_salary_string
       fetchSpy.mockResolvedValueOnce(
         new Response(
           JSON.stringify({
             status: 'OK',
-            data: [
-              {
-                job_id: 'js-1',
-                job_title: 'React Dev',
-                employer_name: 'Tech ID',
-                job_location: 'Bandung, ID',
-                job_description: 'React & TypeScript',
-                job_salary_string: 'Rp 9jt - Rp 12jt',
-                job_apply_link: 'https://tech.id/apply',
-                job_is_remote: true,
-              },
-            ],
+            data: {
+              jobs: [
+                {
+                  job_id: 'js-1',
+                  job_title: 'React Dev',
+                  employer_name: 'Tech ID',
+                  job_location: 'South Jakarta, ID',
+                  job_description: 'React & TypeScript',
+                  job_salary_string: 'Rp 9jt - Rp 12jt',
+                  job_apply_link: 'https://tech.id/apply',
+                  job_is_remote: true,
+                },
+              ],
+            },
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         )
       );
 
       const jobs = await provider.search({
-        q: 'react',
-        location: 'bandung',
+        q: 'developer',
+        location: 'Jakarta',
         workType: 'REMOTE',
         datePosted: 'WEEK',
         page: 1,
@@ -299,12 +301,13 @@ describe('API Pencarian Lowongan (/api/job-search)', () => {
         'https://api.openwebninja.com/jsearch/search-v2'
       );
       expect(parsedUrl.searchParams.get('country')).toBe('id');
-      expect(parsedUrl.searchParams.get('query')).toBe('react bandung');
+      expect(parsedUrl.searchParams.get('query')).toBe('developer jobs in Jakarta');
       expect(parsedUrl.searchParams.get('work_from_home')).toBe('true');
       expect((calledInit?.headers as Record<string, string>)['x-api-key']).toBe(
         'RAHASIA_OPENWEB_KEY_999'
       );
-      expect(jobs[0].location).toBe('Bandung, ID');
+      expect(jobs).toHaveLength(1);
+      expect(jobs[0].location).toBe('South Jakarta, ID');
       expect(jobs[0].salaryRange).toBe('Rp 9jt - Rp 12jt');
 
       // 2. Respons HTTP 403 yang mengandung key di body tidak boleh membocorkan key ke log atau pesan error
@@ -340,5 +343,33 @@ describe('API Pencarian Lowongan (/api/job-search)', () => {
       fetchSpy.mockRestore();
       errorSpy.mockRestore();
     }
+  });
+
+  it('tidak memakai cache kosong dan mencocokkan lokasi Jakarta Selatan vs South Jakarta', async () => {
+    const emptyRes = await request(app).get('/api/job-search?q=developer&location=Jakarta%20Selatan');
+    expect(emptyRes.status).toBe(200);
+    // Lowongan "Frontend Developer (React)" sebelumnya di-SKIP, jadi cek langsung pada "South Jakarta".
+    const saved = await prisma.jobPosting.create({
+      data: {
+        externalId: 'loc-test-1',
+        title: 'Developer Lokasi Test',
+        company: 'PT Lokasi',
+        location: 'South Jakarta, ID',
+        workType: 'ONSITE',
+        description: 'Developer React',
+        requirements: [],
+        applyMethod: 'PORTAL',
+        applyTarget: 'https://lokasi.contoh.id',
+        source: 'SEARCH',
+        cardState: 'ACTIVE',
+        matchScore: 70,
+        matchReason: '',
+        matchedSkills: [],
+        missingSkills: [],
+      },
+    });
+    const locRes = await request(app).get('/api/job-search?q=developer&location=Jakarta%20Selatan');
+    expect(locRes.status).toBe(200);
+    expect(locRes.body.items.map((i: { id: number }) => i.id)).toContain(saved.id);
   });
 });

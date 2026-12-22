@@ -118,6 +118,30 @@ function sortJobRows(rows: JobPosting[], sort: 'relevance' | 'date' | 'salary'):
   return copy;
 }
 
+/** Menormalisasi nama lokasi Indonesia/Inggris agar variasi penulisan (Jakarta, South Jakarta, Jakarta Selatan) tetap cocok. */
+export function normalizeLocationText(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/\bselatan\b/g, 'south')
+    .replace(/\butara\b/g, 'north')
+    .replace(/\btimur\b/g, 'east')
+    .replace(/\bbarat\b/g, 'west')
+    .replace(/\bpusat\b/g, 'central')
+    .replace(/\b(kota|kabupaten|provinsi|daerah khusus ibukota|dki)\b/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function matchesLocationFilter(jobLocation: string, filterLocation: string): boolean {
+  const normFilter = normalizeLocationText(filterLocation);
+  if (!normFilter) return true;
+  const normJob = normalizeLocationText(jobLocation);
+  if (normJob.includes(normFilter) || normFilter.includes(normJob)) return true;
+
+  const filterTokens = normFilter.split(' ').filter((t) => t.length >= 2);
+  return filterTokens.every((token) => normJob.includes(token));
+}
+
 /** Membaca lowongan tersimpan dari MySQL (mengecualikan SKIPPED) tanpa memanggil API eksternal. */
 async function querySavedSearchJobs(input: {
   q: string;
@@ -137,7 +161,6 @@ async function querySavedSearchJobs(input: {
   });
 
   const qLower = input.q.trim().toLowerCase();
-  const locLower = input.location.trim().toLowerCase();
   const maxDays =
     input.datePosted !== 'ALL' ? DATE_POSTED_MAX_DAYS[input.datePosted] : null;
   const nowMs = Date.now();
@@ -147,7 +170,7 @@ async function querySavedSearchJobs(input: {
       const hay = `${row.title} ${row.company} ${row.description}`.toLowerCase();
       if (!hay.includes(qLower)) return false;
     }
-    if (locLower && !row.location.toLowerCase().includes(locLower)) {
+    if (input.location.trim() && !matchesLocationFilter(row.location, input.location)) {
       return false;
     }
     if (maxDays !== null) {
@@ -266,25 +289,41 @@ export function createJobSearchService(
         };
       }
 
-      const cacheKey = buildCacheKey({ q, location, workType, datePosted, page });
+      // Saat kata kunci/lokasi kosong, pakai preferensi Pengaturan lalu default "developer" dan "Indonesia".
+      const settings = await ensureSettings();
+      const prefRoles = Array.isArray(settings.targetRoles) ? (settings.targetRoles as string[]) : [];
+      const prefLocs = Array.isArray(settings.preferredLocations)
+        ? (settings.preferredLocations as string[])
+        : [];
+      const effectiveQ = q || prefRoles[0]?.trim() || 'developer';
+      const effectiveLocation = location || prefLocs[0]?.trim() || 'Indonesia';
+
+      const cacheKey = buildCacheKey({
+        q: effectiveQ,
+        location: effectiveLocation,
+        workType,
+        datePosted,
+        page,
+      });
       const cached = await prisma.jobSearchCache.findUnique({ where: { cacheKey } });
 
-      // Cache hit 24 jam: tidak memanggil API eksternal dan tidak mengurangi kuota.
-      if (cached && cached.expiresAt.getTime() > Date.now()) {
-        const rawResults = cached.results as { jobIds?: unknown } | null;
-        const jobIds = Array.isArray(rawResults?.jobIds)
-          ? rawResults.jobIds.filter((id): id is number => typeof id === 'number')
-          : [];
+      // Cache hit 24 jam hanya dipakai bila tidak kosong agar cache gagal/kosong tidak mengunci hasil 0.
+      const cachedResults = cached?.results as { jobIds?: unknown } | null;
+      const cachedJobIds = Array.isArray(cachedResults?.jobIds)
+        ? cachedResults.jobIds.filter((id): id is number => typeof id === 'number')
+        : [];
 
-        const rows =
-          jobIds.length > 0
-            ? await prisma.jobPosting.findMany({
-                where: {
-                  id: { in: jobIds },
-                  cardState: { not: 'SKIPPED' },
-                },
-              })
-            : [];
+      if (cached && cached.expiresAt.getTime() > Date.now() && cachedJobIds.length > 0) {
+        const rows = await prisma.jobPosting.findMany({
+          where: {
+            id: { in: cachedJobIds },
+            cardState: { not: 'SKIPPED' },
+          },
+        });
+
+        console.info(
+          `[JobSearch] cache_hit=true ids=${cachedJobIds.length} setelah_filter=${rows.length}`
+        );
 
         return {
           items: sortJobRows(rows, sort).map(mapJobDetail),
@@ -301,7 +340,13 @@ export function createJobSearchService(
       // Coba penyedia utama (JSearch) hanya bila terkonfigurasi dan kuota masih tersisa.
       if (primaryProvider.isConfigured() && !currentQuota.exhausted) {
         try {
-          rawJobs = await primaryProvider.search({ q, location, workType, datePosted, page });
+          rawJobs = await primaryProvider.search({
+            q: effectiveQ,
+            location: effectiveLocation,
+            workType,
+            datePosted,
+            page,
+          });
           usedPrimaryQuota = true;
         } catch (err) {
           lastErrorMessage =
@@ -314,7 +359,13 @@ export function createJobSearchService(
       // Bila JSearch gagal atau kuota habis, jatuh ke Careerjet jika terkonfigurasi.
       if (rawJobs === null && fallbackProvider.isConfigured()) {
         try {
-          rawJobs = await fallbackProvider.search({ q, location, workType, datePosted, page });
+          rawJobs = await fallbackProvider.search({
+            q: effectiveQ,
+            location: effectiveLocation,
+            workType,
+            datePosted,
+            page,
+          });
         } catch (err) {
           const fallbackMsg =
             err instanceof Error ? err.message : 'Gagal menghubungi fallback Careerjet.';
@@ -348,20 +399,23 @@ export function createJobSearchService(
       const uniqueJobs = deduplicateJobs(rawJobs);
       const jobIds = await persistNormalizedJobs(uniqueJobs);
 
-      await prisma.jobSearchCache.upsert({
-        where: { cacheKey },
-        update: {
-          queryParams: { q, location, workType, datePosted, page },
-          results: { jobIds },
-          expiresAt: new Date(Date.now() + CACHE_TTL_MS),
-        },
-        create: {
-          cacheKey,
-          queryParams: { q, location, workType, datePosted, page },
-          results: { jobIds },
-          expiresAt: new Date(Date.now() + CACHE_TTL_MS),
-        },
-      });
+      // Jangan menyimpan hasil kosong ke cache 24 jam agar pencarian berikutnya tetap bisa mengambil data baru.
+      if (jobIds.length > 0) {
+        await prisma.jobSearchCache.upsert({
+          where: { cacheKey },
+          update: {
+            queryParams: { q: effectiveQ, location: effectiveLocation, workType, datePosted, page },
+            results: { jobIds },
+            expiresAt: new Date(Date.now() + CACHE_TTL_MS),
+          },
+          create: {
+            cacheKey,
+            queryParams: { q: effectiveQ, location: effectiveLocation, workType, datePosted, page },
+            results: { jobIds },
+            expiresAt: new Date(Date.now() + CACHE_TTL_MS),
+          },
+        });
+      }
 
       const updatedQuota = usedPrimaryQuota ? await incrementQuotaUsage() : currentQuota;
 
@@ -374,6 +428,10 @@ export function createJobSearchService(
               },
             })
           : [];
+
+      console.info(
+        `[JobSearch] diterima=${rawJobs.length} setelah_dedup=${uniqueJobs.length} tersimpan=${jobIds.length} setelah_filter=${rows.length}`
+      );
 
       return {
         items: sortJobRows(rows, sort).map(mapJobDetail),

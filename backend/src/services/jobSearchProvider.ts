@@ -116,9 +116,11 @@ export class JSearchProvider implements JobSearchProvider {
       );
     }
 
-    const combinedQuery = [query.q.trim(), query.location.trim()].filter(Boolean).join(' ');
+    const keyword = query.q.trim() || 'developer';
+    const targetLocation = query.location.trim() || 'Indonesia';
+    const formattedQuery = `${keyword} jobs in ${targetLocation}`;
     const url = new URL('https://api.openwebninja.com/jsearch/search-v2');
-    url.searchParams.set('query', combinedQuery || 'developer Indonesia');
+    url.searchParams.set('query', formattedQuery);
     url.searchParams.set('country', 'id');
     url.searchParams.set('num_pages', '1');
     url.searchParams.set('date_posted', DATE_POSTED_MAP[query.datePosted] ?? 'all');
@@ -126,6 +128,9 @@ export class JSearchProvider implements JobSearchProvider {
       // Endpoint OpenWeb Ninja search-v2 memakai parameter work_from_home untuk filter remote.
       url.searchParams.set('work_from_home', 'true');
     }
+
+    // Log URL tanpa API key untuk memudahkan diagnosa alur pencarian.
+    console.info(`[JSearch] GET ${url.toString()}`);
 
     const response = await fetch(url.toString(), {
       method: 'GET',
@@ -149,7 +154,7 @@ export class JSearchProvider implements JobSearchProvider {
     const payload = (await response.json()) as {
       status?: string;
       error?: { message?: unknown; code?: unknown } | string;
-      data?: Array<Record<string, unknown>>;
+      data?: Array<Record<string, unknown>> | { jobs?: Array<Record<string, unknown>> };
     };
 
     if (payload.status === 'ERROR') {
@@ -164,16 +169,22 @@ export class JSearchProvider implements JobSearchProvider {
       throw new AppError(502, 'JOB_SEARCH_UPSTREAM_ERROR', `Pencarian JSearch gagal: ${detail}`);
     }
 
-    const rows = Array.isArray(payload.data) ? payload.data : [];
+    // OpenWeb Ninja search-v2 mengembalikan array lowongan di data.jobs (tetap dukung fallback array data langsung).
+    const rows = Array.isArray(payload.data)
+      ? payload.data
+      : Array.isArray(payload.data?.jobs)
+        ? payload.data.jobs
+        : [];
+    console.info(`[JSearch] diterima=${rows.length}`);
 
-    return rows.map((item, idx) => {
+    const mapped = rows.map((item, idx) => {
       const title = String(item.job_title ?? '').trim() || 'Posisi Tidak Disebutkan';
       const company = String(item.employer_name ?? '').trim() || 'Perusahaan';
       const city = String(item.job_city ?? '').trim();
       const country = String(item.job_country ?? '').trim();
       const jobLocation = String(item.job_location ?? '').trim();
       const location =
-        jobLocation || [city, country].filter(Boolean).join(', ') || query.location || 'Indonesia';
+        jobLocation || [city, country].filter(Boolean).join(', ') || targetLocation;
       const description = String(item.job_description ?? '').trim();
       const highlights = item.job_highlights as { Qualifications?: unknown } | undefined;
       const qualifications = Array.isArray(highlights?.Qualifications)
@@ -212,6 +223,9 @@ export class JSearchProvider implements JobSearchProvider {
         postedAt: postedIso,
       };
     });
+
+    console.info(`[JSearch] setelah_pemetaan=${mapped.length}`);
+    return mapped;
   }
 }
 
