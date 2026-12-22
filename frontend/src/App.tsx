@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ProfileProvider } from './context/ProfileContext';
 import { DashboardPage } from './pages/DashboardPage';
+import { DocumentsPage } from './pages/DocumentsPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { ReviewSuggestionsPage } from './pages/ReviewSuggestionsPage';
 import { SearchJobsPage } from './pages/SearchJobsPage';
@@ -22,16 +23,7 @@ export function App() {
           }
         />
         <Route path="/lowongan/:jobId/saran" element={<ReviewSuggestionsPage />} />
-        <Route
-          path="/lowongan/:jobId/dokumen"
-          element={
-            <PlaceholderPage
-              title="Dokumen"
-              description="Editor dan pratinjau CV, Cover Letter, serta Draft Gmail akan dibangun pada tahap berikutnya."
-              activeNavOverride="cari"
-            />
-          }
-        />
+        <Route path="/lowongan/:jobId/dokumen" element={<DocumentsPage />} />
         <Route
           path="/tracker"
           element={
