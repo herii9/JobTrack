@@ -33,7 +33,7 @@ import type {
   UpdateSettingsInput,
   UpdateSuggestionDecisionInput,
 } from '../types/jobtrack';
-import { apiRequest, apiUpload } from './httpClient';
+import { apiDownloadBlob, apiRequest, apiUpload } from './httpClient';
 import type { JobTrackService } from './jobTrackService';
 import type { MockJobTrackService } from './mockJobTrackService';
 
@@ -238,9 +238,9 @@ export class HybridJobTrackService implements JobTrackService {
     });
   }
 
-  // [PL14] PDF
+  // [PL14] PDF — sudah terhubung ke backend API asli (Puppeteer + @jobtrack/document-renderer).
   downloadDocumentPdf(jobId: number, docType: PdfDocType): Promise<Blob> {
-    return this.mock.downloadDocumentPdf(jobId, docType);
+    return apiDownloadBlob(`/api/jobs/${jobId}/documents/pdf/${docType}`);
   }
 
   // [PL15] Draft Gmail
