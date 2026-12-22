@@ -1,9 +1,12 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ProfileProvider } from './context/ProfileContext';
 import { DashboardPage } from './pages/DashboardPage';
+import { DocumentsPage } from './pages/DocumentsPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { ReviewSuggestionsPage } from './pages/ReviewSuggestionsPage';
 import { ScreenshotPage } from './pages/ScreenshotPage';
 import { SearchJobsPage } from './pages/SearchJobsPage';
+import { TrackerPage } from './pages/TrackerPage';
 
 export function App() {
   return (
@@ -13,35 +16,9 @@ export function App() {
         <Route path="/" element={<DashboardPage />} />
         <Route path="/cari" element={<SearchJobsPage />} />
         <Route path="/screenshot" element={<ScreenshotPage />} />
-        <Route
-          path="/lowongan/:jobId/saran"
-          element={
-            <PlaceholderPage
-              title="Tinjau Saran"
-              description="Peninjauan skill cocok, skill kurang, dan saran perubahan CV serta Cover Letter akan dibangun pada tahap berikutnya."
-              activeNavOverride="cari"
-            />
-          }
-        />
-        <Route
-          path="/lowongan/:jobId/dokumen"
-          element={
-            <PlaceholderPage
-              title="Dokumen"
-              description="Editor dan pratinjau CV, Cover Letter, serta Draft Gmail akan dibangun pada tahap berikutnya."
-              activeNavOverride="cari"
-            />
-          }
-        />
-        <Route
-          path="/tracker"
-          element={
-            <PlaceholderPage
-              title="Tracker"
-              description="Papan kanban 6 status dan tampilan tabel lamaran akan dibangun pada tahap berikutnya."
-            />
-          }
-        />
+        <Route path="/lowongan/:jobId/saran" element={<ReviewSuggestionsPage />} />
+        <Route path="/lowongan/:jobId/dokumen" element={<DocumentsPage />} />
+        <Route path="/tracker" element={<TrackerPage />} />
         <Route
           path="/profil"
           element={
