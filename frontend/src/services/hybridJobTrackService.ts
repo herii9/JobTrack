@@ -199,13 +199,15 @@ export class HybridJobTrackService implements JobTrackService {
     });
   }
 
-  // [PL13] Saran AI & Dokumen
+  // [PL13] Saran AI & Dokumen — sudah terhubung ke backend API asli.
   getSuggestions(jobId: number): Promise<JobSuggestionsResponse> {
-    return this.mock.getSuggestions(jobId);
+    return apiRequest<JobSuggestionsResponse>(`/api/jobs/${jobId}/suggestions`);
   }
 
   generateSuggestions(jobId: number): Promise<JobSuggestionsResponse> {
-    return this.mock.generateSuggestions(jobId);
+    return apiRequest<JobSuggestionsResponse>(`/api/jobs/${jobId}/suggestions/generate`, {
+      method: 'POST',
+    });
   }
 
   updateSuggestionDecision(
@@ -213,19 +215,27 @@ export class HybridJobTrackService implements JobTrackService {
     suggestionId: number,
     input: UpdateSuggestionDecisionInput
   ): Promise<AiSuggestionItem> {
-    return this.mock.updateSuggestionDecision(jobId, suggestionId, input);
+    return apiRequest<AiSuggestionItem>(`/api/jobs/${jobId}/suggestions/${suggestionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
   }
 
   getDocument(jobId: number): Promise<JobDocumentData> {
-    return this.mock.getDocument(jobId);
+    return apiRequest<JobDocumentData>(`/api/jobs/${jobId}/documents`);
   }
 
   generateDocument(jobId: number): Promise<JobDocumentData> {
-    return this.mock.generateDocument(jobId);
+    return apiRequest<JobDocumentData>(`/api/jobs/${jobId}/documents/generate`, {
+      method: 'POST',
+    });
   }
 
   saveDocument(jobId: number, input: SaveDocumentInput): Promise<JobDocumentData> {
-    return this.mock.saveDocument(jobId, input);
+    return apiRequest<JobDocumentData>(`/api/jobs/${jobId}/documents`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
   }
 
   // [PL14] PDF

@@ -33,6 +33,7 @@ export function ReviewSuggestionsPage() {
 
   const [data, setData] = useState<JobSuggestionsResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [generatingSuggestions, setGeneratingSuggestions] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -48,6 +49,7 @@ export function ReviewSuggestionsPage() {
     }
 
     setLoading(true);
+    setGeneratingSuggestions(false);
     setNotFound(false);
     setErrorMessage(null);
 
@@ -55,6 +57,7 @@ export function ReviewSuggestionsPage() {
       let response = await jobTrackService.getSuggestions(parsedJobId);
       // Lowongan baru (mis. dari screenshot) belum punya saran, sehingga perlu digenerate otomatis.
       if (response.totalCount === 0) {
+        setGeneratingSuggestions(true);
         response = await jobTrackService.generateSuggestions(parsedJobId);
       }
       setData(response);
@@ -69,6 +72,7 @@ export function ReviewSuggestionsPage() {
         setErrorMessage(message);
       }
     } finally {
+      setGeneratingSuggestions(false);
       setLoading(false);
     }
   }, [isValidJobId, parsedJobId]);
@@ -149,11 +153,26 @@ export function ReviewSuggestionsPage() {
   return (
     <AppShell activeNavOverride={activeNavOverride}>
       {loading ? (
-        <div className="space-y-4" aria-label="Memuat saran penyesuaian">
-          <div className="h-14 bg-slate-200 rounded-lg animate-pulse" />
-          <div className="h-28 bg-slate-200 rounded-lg animate-pulse" />
-          <div className="h-48 bg-slate-200 rounded-lg animate-pulse" />
-        </div>
+        generatingSuggestions ? (
+          <div
+            role="status"
+            className="bg-white border border-slate-200 rounded-lg p-8 flex flex-col items-center justify-center text-center gap-3"
+          >
+            <i className="fa-solid fa-circle-notch fa-spin text-2xl text-brand" aria-hidden="true" />
+            <p className="text-sm font-medium text-slate-900">
+              AI sedang menganalisis kecocokan dan menyusun saran...
+            </p>
+            <p className="text-xs text-slate-500">
+              Data identitas pribadi tidak dikirim ke penyedia AI.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4" aria-label="Memuat saran penyesuaian">
+            <div className="h-14 bg-slate-200 rounded-lg animate-pulse" />
+            <div className="h-28 bg-slate-200 rounded-lg animate-pulse" />
+            <div className="h-48 bg-slate-200 rounded-lg animate-pulse" />
+          </div>
+        )
       ) : notFound ? (
         <EmptyState
           iconClass="fa-solid fa-circle-exclamation"

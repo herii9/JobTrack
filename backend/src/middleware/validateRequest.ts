@@ -1,13 +1,13 @@
 // Middleware validasi request menggunakan Zod untuk body, query, dan params.
 
 import type { NextFunction, Request, Response } from 'express';
-import { type AnyZodObject, ZodError } from 'zod';
+import { type ZodTypeAny, ZodError } from 'zod';
 import { AppError, type ErrorDetail } from '../lib/errors.js';
 
 export interface RequestSchemas {
-  body?: AnyZodObject;
-  query?: AnyZodObject;
-  params?: AnyZodObject;
+  body?: ZodTypeAny;
+  query?: ZodTypeAny;
+  params?: ZodTypeAny;
 }
 
 function mapZodIssues(error: ZodError): ErrorDetail[] {
