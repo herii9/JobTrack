@@ -111,6 +111,11 @@ export const DOCUMENT_TEMPLATE_CSS = `
   color: #000000;
   margin: 0 0 6px 0;
 }
+/* Tailwind preflight menghapus list-style bawaan pada pratinjau UI, sedangkan PDF Puppeteer tidak memakai Tailwind; pastikan bullet tetap konsisten di keduanya. */
+.jt-doc--cv ul {
+  list-style: disc;
+  padding-left: 1.5em;
+}
 .jt-doc--cv strong {
   color: #000000;
   font-weight: 700;

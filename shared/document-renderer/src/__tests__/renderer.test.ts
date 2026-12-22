@@ -154,4 +154,8 @@ describe('@jobtrack/document-renderer', () => {
     expect(html).not.toMatch(/<img/i);
     expect(html).not.toMatch(/<svg/i);
   });
+
+  it('memuat aturan list-style: disc untuk ul pada .jt-doc--cv agar bullet tampil di bawah Tailwind preflight', () => {
+    expect(DOCUMENT_TEMPLATE_CSS).toMatch(/\.jt-doc--cv\s+ul\s*\{[^}]*list-style\s*:\s*disc/is);
+  });
 });
