@@ -1,0 +1,266 @@
+// Skema database MySQL lengkap untuk JobTrack (single-user lokal, tanpa tabel User dan tanpa seed dummy).
+// Kolom teks panjang memakai @db.Text atau @db.LongText agar tidak terpotong batas VARCHAR(191) MySQL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum SkillLevel {
+  DASAR
+  MENENGAH
+  MAHIR
+}
+
+enum DocumentLanguage {
+  ID
+  EN
+}
+
+enum WorkType {
+  ONSITE
+  HYBRID
+  REMOTE
+}
+
+enum ApplyMethod {
+  EMAIL
+  PORTAL
+}
+
+enum JobSource {
+  SEARCH
+  SCREENSHOT
+  MANUAL
+}
+
+enum JobCardState {
+  ACTIVE
+  SAVED
+  SKIPPED
+}
+
+enum ExtractionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+enum ApplicationStatus {
+  DISIMPAN
+  DISIAPKAN
+  TERKIRIM
+  INTERVIEW
+  DITERIMA
+  DITOLAK
+}
+
+enum SuggestionTargetDoc {
+  CV
+  COVER_LETTER
+}
+
+enum SuggestionDecision {
+  PENDING
+  APPROVED
+  EDITED
+  REJECTED
+}
+
+model Profile {
+  id           Int          @id @default(1)
+  fullName     String       @default("")
+  headline     String       @default("")
+  email        String       @default("")
+  phone        String       @default("")
+  location     String       @default("")
+  linkedinUrl  String       @default("")
+  githubUrl    String       @default("")
+  portfolioUrl String       @default("")
+  summary      String       @default("") @db.Text
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  educations  Education[]
+  skills      Skill[]
+  experiences Experience[]
+  projects    Project[]
+}
+
+model Education {
+  id             Int     @id @default(autoincrement())
+  profileId      Int
+  institution    String
+  degree         String
+  major          String
+  startYear      Int
+  graduationYear Int
+  gpa            String  @default("")
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+}
+
+model Skill {
+  id        Int        @id @default(autoincrement())
+  profileId Int
+  name      String
+  level     SkillLevel
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+}
+
+model Experience {
+  id          Int    @id @default(autoincrement())
+  profileId   Int
+  role        String
+  company     String
+  period      String
+  description String @db.Text
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+}
+
+model Project {
+  id          Int    @id @default(autoincrement())
+  profileId   Int
+  name        String
+  techStack   String
+  description String @db.Text
+  url         String @default("")
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+}
+
+model UserSettings {
+  id                 Int              @id @default(1)
+  targetRoles        Json
+  preferredLocations Json
+  workTypes          Json
+  minMatchScore      Int              @default(60)
+  documentLanguage   DocumentLanguage @default(ID)
+  updatedAt          DateTime         @updatedAt
+}
+
+model JobPosting {
+  id            Int          @id @default(autoincrement())
+  externalId    String?      @unique @db.VarChar(191)
+  title         String
+  company       String
+  location      String
+  workType      WorkType
+  description   String       @db.Text
+  requirements  Json
+  salaryRange   String?
+  applyMethod   ApplyMethod
+  applyTarget   String       @db.VarChar(500)
+  subjectFormat String?      @db.VarChar(255)
+  deadline      DateTime?
+  postedAt      DateTime?
+  source        JobSource
+  matchScore    Int          @default(0)
+  matchReason   String       @default("") @db.Text
+  matchedSkills Json
+  missingSkills Json
+  cardState     JobCardState @default(ACTIVE)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  screenshots ScreenshotUpload[]
+  application Application?
+  suggestions AiSuggestion[]
+  document    JobDocument?
+}
+
+model ScreenshotUpload {
+  id               Int              @id @default(autoincrement())
+  jobPostingId     Int?
+  originalName     String
+  filePath         String
+  mimeType         String
+  sizeBytes        Int
+  extractionStatus ExtractionStatus @default(PENDING)
+  extractedData    Json?
+  confidenceMap    Json?
+  errorMessage     String?          @db.Text
+  createdAt        DateTime         @default(now())
+
+  jobPosting JobPosting? @relation(fields: [jobPostingId], references: [id], onDelete: SetNull)
+}
+
+model Application {
+  id              Int               @id @default(autoincrement())
+  jobPostingId    Int               @unique
+  status          ApplicationStatus @default(DISIMPAN)
+  appliedAt       DateTime?
+  notes           String            @default("") @db.Text
+  statusUpdatedAt DateTime          @default(now())
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  jobPosting JobPosting @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
+}
+
+model AiSuggestion {
+  id           Int                 @id @default(autoincrement())
+  jobPostingId Int
+  targetDoc    SuggestionTargetDoc
+  section      String
+  beforeText   String              @db.Text
+  afterText    String              @db.Text
+  reason       String              @db.Text
+  decision     SuggestionDecision  @default(PENDING)
+  editedText   String?             @db.Text
+  sortOrder    Int                 @default(0)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  jobPosting JobPosting @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
+}
+
+model JobDocument {
+  id                  Int       @id @default(autoincrement())
+  jobPostingId        Int       @unique
+  cvMarkdown          String    @db.LongText
+  coverLetterMarkdown String    @db.LongText
+  emailTo             String    @default("")
+  emailSubject        String    @default("")
+  emailBody           String    @db.LongText
+  cvPdfPath           String?
+  coverLetterPdfPath  String?
+  gmailDraftId        String?
+  gmailDraftCreatedAt DateTime?
+  updatedAt           DateTime  @updatedAt
+
+  jobPosting JobPosting @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
+}
+
+model GmailConnection {
+  id                    Int       @id @default(1)
+  email                 String?
+  encryptedAccessToken  String?   @db.Text
+  encryptedRefreshToken String?   @db.Text
+  expiryDate            DateTime?
+  scope                 String?
+  connectedAt           DateTime?
+  updatedAt             DateTime  @updatedAt
+}
+
+model SearchQuotaUsage {
+  id        Int      @id @default(autoincrement())
+  yearMonth String   @unique @db.VarChar(7)
+  usedCount Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+model JobSearchCache {
+  id          Int      @id @default(autoincrement())
+  cacheKey    String   @unique @db.VarChar(64)
+  queryParams Json
+  results     Json
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+}
