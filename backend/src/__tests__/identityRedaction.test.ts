@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertNoIdentityLeak,
   buildIdentityMap,
+  detectAndRedactCvText,
   redactProfileForAi,
   redactText,
   restoreIdentity,
@@ -85,5 +86,84 @@ describe('identityRedaction', () => {
     expect(() =>
       assertNoIdentityLeak({ prompt: 'Halo {{NAMA}}' }, map)
     ).not.toThrow();
+  });
+});
+
+describe('detectAndRedactCvText', () => {
+  it('mendeteksi dan meredaksi nama, email, telepon, alamat, serta tautan tanpa menghapus kampus/perusahaan/proyek', () => {
+    const rawCv = [
+      'Nadia Kusuma',
+      'Fresh Graduate Informatika',
+      'Email: nadia.kusuma@contoh.id | +62 813-4567-8901',
+      'Alamat: Jl. Merdeka No. 12, Bandung, Jawa Barat',
+      'https://linkedin.com/in/nadiakusuma | https://github.com/nadiakusuma | https://nadiakusuma.dev',
+      '',
+      'PENDIDIKAN',
+      'Institut Teknologi Bandung - S1 Informatika (2020 - 2024)',
+      '',
+      'PENGALAMAN',
+      'Software Engineer Intern - PT Inovasi Digital',
+      '',
+      'PROYEK',
+      'Sistem Antrean Klinik',
+    ].join('\n');
+
+    const result = detectAndRedactCvText(rawCv);
+
+    expect(result.detectedIdentity.fullName).toBe('Nadia Kusuma');
+    expect(result.detectedIdentity.email).toBe('nadia.kusuma@contoh.id');
+    expect(result.detectedIdentity.phone).toBe('+62 813-4567-8901');
+    expect(result.detectedIdentity.location).toContain('Bandung, Jawa Barat');
+    expect(result.detectedIdentity.linkedinUrl).toBe('https://linkedin.com/in/nadiakusuma');
+    expect(result.detectedIdentity.githubUrl).toBe('https://github.com/nadiakusuma');
+    expect(result.detectedIdentity.portfolioUrl).toBe('https://nadiakusuma.dev');
+
+    expect(result.redactedText).toContain('{{NAMA}}');
+    expect(result.redactedText).toContain('{{EMAIL}}');
+    expect(result.redactedText).toContain('{{TELEPON}}');
+    expect(result.redactedText).toContain('{{ALAMAT}}');
+    expect(result.redactedText).toContain('{{TAUTAN}}');
+
+    expect(result.redactedText).not.toContain('Nadia Kusuma');
+    expect(result.redactedText).not.toContain('nadia.kusuma@contoh.id');
+    expect(result.redactedText).not.toContain('+62 813-4567-8901');
+    expect(result.redactedText).not.toContain('Jl. Merdeka No. 12');
+    expect(result.redactedText).not.toContain('https://linkedin.com/in/nadiakusuma');
+    expect(result.redactedText).not.toContain('https://github.com/nadiakusuma');
+    expect(result.redactedText).not.toContain('https://nadiakusuma.dev');
+
+    // Nama kampus, perusahaan, dan proyek tetap utuh karena dibutuhkan AI.
+    expect(result.redactedText).toContain('Institut Teknologi Bandung');
+    expect(result.redactedText).toContain('PT Inovasi Digital');
+    expect(result.redactedText).toContain('Sistem Antrean Klinik');
+    expect(result.redactedCount).toBeGreaterThanOrEqual(5);
+  });
+
+  it('tidak salah mendeteksi heading CURRICULUM VITAE sebagai nama', () => {
+    const rawCv = [
+      'CURRICULUM VITAE',
+      'Bima Saputra',
+      'bima.saputra@contoh.id | 081211223344',
+      'PENDIDIKAN',
+      'Universitas Indonesia',
+    ].join('\n');
+
+    const result = detectAndRedactCvText(rawCv);
+    expect(result.detectedIdentity.fullName).toBe('Bima Saputra');
+    expect(result.redactedText).not.toContain('Bima Saputra');
+    expect(result.redactedText).toContain('{{NAMA}}');
+  });
+
+  it('menggabungkan identitas existingProfile DB sehingga nilai identitas DB ikut teredaksi', () => {
+    const rawCv = [
+      'Nadia Kusuma',
+      'nadia.alt@contoh.id',
+      'Catatan: akun lama saya milik Raka Mahendra di raka.mahendra@contoh.id.',
+    ].join('\n');
+
+    const result = detectAndRedactCvText(rawCv, SAMPLE_PROFILE);
+    expect(result.redactedText).not.toContain('Raka Mahendra');
+    expect(result.redactedText).not.toContain('raka.mahendra@contoh.id');
+    expect(() => assertNoIdentityLeak(result.redactedText, result.map)).not.toThrow();
   });
 });
