@@ -2,7 +2,14 @@
 
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { AppError } from '../lib/errors.js';
+import { uploadCvPdfMiddleware } from '../middleware/uploadCvPdf.js';
 import { validateRequest } from '../middleware/validateRequest.js';
+import {
+  applyCvImportToProfile,
+  parseRedactedCvWithAi,
+  previewCvImport,
+} from '../services/cvImportService.js';
 import {
   createEducation,
   createExperience,
@@ -64,6 +71,86 @@ const projectSchema = z.object({
   techStack: z.string().trim().min(1, 'Tech stack wajib diisi.'),
   description: z.string().trim().min(1, 'Deskripsi proyek wajib diisi.'),
   url: z.string().trim().optional().default(''),
+});
+
+// Skema impor CV sengaja toleran terhadap string kosong agar field opsional yang tidak ditemukan di CV tidak gagal validasi.
+const detectedIdentitySchema = z
+  .object({
+    fullName: z.string().trim().optional().default(''),
+    email: z.string().trim().optional().default(''),
+    phone: z.string().trim().optional().default(''),
+    location: z.string().trim().optional().default(''),
+    linkedinUrl: z.string().trim().optional().default(''),
+    githubUrl: z.string().trim().optional().default(''),
+    portfolioUrl: z.string().trim().optional().default(''),
+  })
+  .optional()
+  .default({});
+
+const parseCvSchema = z.object({
+  redactedText: z.string().trim().min(1, 'Teks CV teredaksi wajib diisi.'),
+  detectedIdentity: detectedIdentitySchema,
+});
+
+const applyCvSchema = z.object({
+  identity: z
+    .object({
+      fullName: z.string().trim().optional().default(''),
+      headline: z.string().trim().optional().default(''),
+      email: z.string().trim().optional().default(''),
+      phone: z.string().trim().optional().default(''),
+      location: z.string().trim().optional().default(''),
+      linkedinUrl: z.string().trim().optional().default(''),
+      githubUrl: z.string().trim().optional().default(''),
+      portfolioUrl: z.string().trim().optional().default(''),
+      summary: z.string().trim().optional().default(''),
+    })
+    .optional()
+    .default({}),
+  educations: z
+    .array(
+      z.object({
+        institution: z.string().trim().optional().default(''),
+        degree: z.string().trim().optional().default(''),
+        major: z.string().trim().optional().default(''),
+        startYear: z.coerce.number().int().min(0).max(2100).optional().default(0),
+        graduationYear: z.coerce.number().int().min(0).max(2100).optional().default(0),
+        gpa: z.string().trim().optional().default(''),
+      })
+    )
+    .optional()
+    .default([]),
+  skills: z
+    .array(
+      z.object({
+        name: z.string().trim().optional().default(''),
+        level: z.enum(['DASAR', 'MENENGAH', 'MAHIR']).optional().default('MENENGAH'),
+      })
+    )
+    .optional()
+    .default([]),
+  experiences: z
+    .array(
+      z.object({
+        role: z.string().trim().optional().default(''),
+        company: z.string().trim().optional().default(''),
+        period: z.string().trim().optional().default(''),
+        description: z.string().trim().optional().default(''),
+      })
+    )
+    .optional()
+    .default([]),
+  projects: z
+    .array(
+      z.object({
+        name: z.string().trim().optional().default(''),
+        techStack: z.string().trim().optional().default(''),
+        description: z.string().trim().optional().default(''),
+        url: z.string().trim().optional().default(''),
+      })
+    )
+    .optional()
+    .default([]),
 });
 
 function asyncRoute(handler: (req: Request, res: Response) => Promise<void>) {
@@ -190,5 +277,36 @@ profileRouter.delete(
   asyncRoute(async (req, res) => {
     await deleteProject(Number(req.params.id));
     res.status(204).send();
+  })
+);
+
+// Impor CV (PDF lokal -> pratinjau redaksi -> parse AI terkonfirmasi -> simpan aditif)
+profileRouter.post(
+  '/import-cv/preview',
+  uploadCvPdfMiddleware,
+  asyncRoute(async (req, res) => {
+    if (!req.file) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'File PDF CV wajib diunggah.');
+    }
+    const data = await previewCvImport(req.file.path);
+    res.status(200).json(data);
+  })
+);
+
+profileRouter.post(
+  '/import-cv/parse',
+  validateRequest({ body: parseCvSchema }),
+  asyncRoute(async (req, res) => {
+    const data = await parseRedactedCvWithAi(req.body);
+    res.status(200).json(data);
+  })
+);
+
+profileRouter.post(
+  '/import-cv/apply',
+  validateRequest({ body: applyCvSchema }),
+  asyncRoute(async (req, res) => {
+    const data = await applyCvImportToProfile(req.body);
+    res.status(200).json(data);
   })
 );
