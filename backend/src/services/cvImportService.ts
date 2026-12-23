@@ -78,6 +78,16 @@ const aiCvOutputSchema = z.object({
     )
     .optional()
     .nullable(),
+  certifications: z
+    .array(
+      z.object({
+        name: rawOptionalStringSchema,
+        issuer: rawOptionalStringSchema,
+        issuedAt: rawOptionalStringSchema,
+      })
+    )
+    .optional()
+    .nullable(),
 });
 
 function toValidYear(value: number | string | null | undefined): number {
@@ -135,6 +145,11 @@ export interface CvImportParsedData {
     description: string;
     url: string;
   }>;
+  certifications: Array<{
+    name: string;
+    issuer: string;
+    issuedAt: string;
+  }>;
 }
 
 export interface CvImportApplySummary {
@@ -144,12 +159,14 @@ export interface CvImportApplySummary {
     skills: number;
     experiences: number;
     projects: number;
+    certifications: number;
   };
   skippedDuplicates: {
     educations: number;
     skills: number;
     experiences: number;
     projects: number;
+    certifications: number;
   };
 }
 
@@ -231,7 +248,7 @@ export async function parseRedactedCvWithAi(
     '2. Jika suatu field tidak ditemukan di teks CV, kosongkan dengan string kosong "" (atau 0 untuk startYear/graduationYear yang tidak tertulis).',
     '3. Untuk setiap item di array skills, setel skill.level ke "MENENGAH" kecuali teks CV menyebut level keahlian secara eksplisit (mis. Dasar/Pemula/Basic -> "DASAR", Mahir/Ahli/Expert -> "MAHIR"). Jangan menebak level.',
     '4. Pertahankan penanda {{NAMA}}, {{EMAIL}}, {{TELEPON}}, {{ALAMAT}}, {{TAUTAN}} apa adanya. Jangan mengarang nama, email, atau nomor telepon.',
-    '5. Kembalikan HANYA JSON valid dengan struktur: { "headline": string, "summary": string, "educations": [{ "institution": string, "degree": string, "major": string, "startYear": number, "graduationYear": number, "gpa": string }], "skills": [{ "name": string, "level": "DASAR"|"MENENGAH"|"MAHIR" }], "experiences": [{ "role": string, "company": string, "period": string, "description": string }], "projects": [{ "name": string, "techStack": string, "description": string, "url": string }] }.',
+    '5. Kembalikan HANYA JSON valid dengan struktur: { "headline": string, "summary": string, "educations": [{ "institution": string, "degree": string, "major": string, "startYear": number, "graduationYear": number, "gpa": string }], "skills": [{ "name": string, "level": "DASAR"|"MENENGAH"|"MAHIR" }], "experiences": [{ "role": string, "company": string, "period": string, "description": string }], "projects": [{ "name": string, "techStack": string, "description": string, "url": string }], "certifications": [{ "name": string, "issuer": string, "issuedAt": string }] }.',
   ].join('\n');
 
   const userPrompt = `Ekstrak data profil terstruktur dari teks CV teredaksi berikut:\n\n${safeText}`;
@@ -292,6 +309,13 @@ export async function parseRedactedCvWithAi(
         url: clean(item.url),
       }))
       .filter((item) => item.name.length > 0),
+    certifications: (aiResult.certifications ?? [])
+      .map((item) => ({
+        name: clean(item.name),
+        issuer: clean(item.issuer),
+        issuedAt: clean(item.issuedAt),
+      }))
+      .filter((item) => item.name.length > 0),
   };
 
   console.info(`[cv-import] parse status=OK inputChars=${safeText.length}`);
@@ -317,8 +341,8 @@ export async function applyCvImportToProfile(input: CvImportParsedData): Promise
 }> {
   const summary: CvImportApplySummary = {
     updatedIdentityFields: [],
-    added: { educations: 0, skills: 0, experiences: 0, projects: 0 },
-    skippedDuplicates: { educations: 0, skills: 0, experiences: 0, projects: 0 },
+    added: { educations: 0, skills: 0, experiences: 0, projects: 0, certifications: 0 },
+    skippedDuplicates: { educations: 0, skills: 0, experiences: 0, projects: 0, certifications: 0 },
   };
 
   await prisma.$transaction(async (tx) => {
@@ -330,6 +354,7 @@ export async function applyCvImportToProfile(input: CvImportParsedData): Promise
         skills: true,
         experiences: true,
         projects: true,
+        certifications: true,
       },
     });
 
@@ -468,6 +493,31 @@ export async function applyCvImportToProfile(input: CvImportParsedData): Promise
       });
       skillNames.add(key);
       summary.added.skills += 1;
+    }
+
+    // Sertifikasi: duplikat bila nama sertifikasi (ternormalisasi) sama.
+    const certNames = new Set(current.certifications.map((c) => normalizeKey(c.name)));
+    let nextSortOrder =
+      current.certifications.reduce((max, c) => Math.max(max, c.sortOrder), -1) + 1;
+    for (const item of input.certifications ?? []) {
+      const name = item.name.trim();
+      if (!name) continue;
+      const key = normalizeKey(name);
+      if (certNames.has(key)) {
+        summary.skippedDuplicates.certifications += 1;
+        continue;
+      }
+      await tx.certification.create({
+        data: {
+          profileId: 1,
+          name,
+          issuer: item.issuer.trim(),
+          issuedAt: item.issuedAt.trim(),
+          sortOrder: nextSortOrder++,
+        },
+      });
+      certNames.add(key);
+      summary.added.certifications += 1;
     }
   });
 

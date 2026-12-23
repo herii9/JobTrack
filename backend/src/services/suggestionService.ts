@@ -109,6 +109,7 @@ export async function generateJobSuggestions(jobId: number) {
         skills: { orderBy: { id: 'asc' } },
         experiences: { orderBy: { id: 'asc' } },
         projects: { orderBy: { id: 'asc' } },
+        certifications: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] },
       },
     }),
     ensureSettings(),
@@ -126,7 +127,7 @@ export async function generateJobSuggestions(jobId: number) {
 
   const systemPrompt = [
     'Anda adalah asisten karir jujur untuk fresh graduate Informatika.',
-    'Gunakan HANYA fakta pengalaman, pendidikan, proyek, dan skill dari profil yang diberikan (0 skill/pengalaman karangan).',
+    'Gunakan HANYA fakta pengalaman, pendidikan, proyek, sertifikasi, dan skill dari profil yang diberikan (0 skill/pengalaman/sertifikasi karangan).',
     'DILARANG menambahkan skill yang tidak dimiliki kandidat (missingSkills) ke saran CV.',
     'Gunakan penanda {{NAMA}}, {{KONTAK}} apa adanya. Jangan mengarang nama, email, atau telepon.',
     `Seluruh saran teks (beforeText, afterText, reason, matchReason) wajib dalam ${langLabel}.`,

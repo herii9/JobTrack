@@ -167,6 +167,10 @@ describe('API Generator & Unduh PDF (/api/jobs/:jobId/documents/pdf)', () => {
         '',
         '## RINGKASAN PROFIL',
         'Keunggulan Baru 2025 untuk frontend React.',
+        '',
+        '## SERTIFIKASI',
+        '### BNSP Junior Web Developer || Mei 2026',
+        'Badan Nasional Sertifikasi Profesi (BNSP)',
       ].join('\n'),
       coverLetterMarkdown: 'Yth. Tim Rekrutmen PT Mitra Data,',
     });
@@ -178,8 +182,14 @@ describe('API Generator & Unduh PDF (/api/jobs/:jobId/documents/pdf)', () => {
       .parse(binaryParser);
 
     expect(res.status).toBe(200);
-    const text = await extractPdfText(res.body as Buffer);
+    const buf = res.body as Buffer;
+    expect(buf.subarray(0, 5).toString('utf8')).toBe('%PDF-');
+    const text = await extractPdfText(buf);
     expect(text).toContain('Keunggulan Baru 2025');
+    expect(text).toContain('SERTIFIKASI');
+    expect(text).toContain('BNSP Junior Web Developer');
+    expect(text).toContain('Mei 2026');
+    expect(text).toContain('Badan Nasional Sertifikasi Profesi (BNSP)');
   }, 30000);
 
   it('GET /api/jobs/:id/documents/pdf/email mengembalikan 400 VALIDATION_ERROR', async () => {

@@ -161,6 +161,16 @@ const applyCvSchema = z.object({
     )
     .optional()
     .default([]),
+  certifications: z
+    .array(
+      z.object({
+        name: z.string().trim().optional().default(''),
+        issuer: z.string().trim().optional().default(''),
+        issuedAt: z.string().trim().optional().default(''),
+      })
+    )
+    .optional()
+    .default([]),
 });
 
 function asyncRoute(handler: (req: Request, res: Response) => Promise<void>) {
