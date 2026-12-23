@@ -9,6 +9,7 @@ describe('API Profil (/api/profile)', () => {
   const app = createApp();
 
   beforeAll(async () => {
+    await prisma.certification.deleteMany();
     await prisma.project.deleteMany();
     await prisma.experience.deleteMany();
     await prisma.skill.deleteMany();
@@ -36,6 +37,7 @@ describe('API Profil (/api/profile)', () => {
       skills: [],
       experiences: [],
       projects: [],
+      certifications: [],
     });
   });
 
@@ -155,6 +157,46 @@ describe('API Profil (/api/profile)', () => {
 
     const projDel = await request(app).delete(`/api/profile/projects/${projId}`);
     expect(projDel.status).toBe(204);
+
+    // Certification: name kosong ditolak 400, field opsional issuer/issuedAt kosong diterima
+    const badCert = await request(app).post('/api/profile/certifications').send({
+      name: '',
+      issuer: 'BNSP',
+    });
+    expect(badCert.status).toBe(400);
+    expect(badCert.body.error.code).toBe('VALIDATION_ERROR');
+
+    const certCreate = await request(app).post('/api/profile/certifications').send({
+      name: 'BNSP Junior Web Developer',
+      issuer: '',
+      issuedAt: '',
+    });
+    expect(certCreate.status).toBe(201);
+    expect(certCreate.body.name).toBe('BNSP Junior Web Developer');
+    expect(certCreate.body.issuer).toBe('');
+    expect(certCreate.body.issuedAt).toBe('');
+    const certId = certCreate.body.id as number;
+
+    const certUpdate = await request(app).put(`/api/profile/certifications/${certId}`).send({
+      name: 'BNSP Junior Web Developer',
+      issuer: 'BNSP',
+      issuedAt: 'Mei 2026',
+    });
+    expect(certUpdate.status).toBe(200);
+    expect(certUpdate.body.issuer).toBe('BNSP');
+    expect(certUpdate.body.issuedAt).toBe('Mei 2026');
+
+    const profileAfterCert = await request(app).get('/api/profile');
+    expect(profileAfterCert.status).toBe(200);
+    expect(profileAfterCert.body.certifications).toHaveLength(1);
+    expect(profileAfterCert.body.certifications[0].name).toBe('BNSP Junior Web Developer');
+
+    const certDel = await request(app).delete(`/api/profile/certifications/${certId}`);
+    expect(certDel.status).toBe(204);
+
+    const certMissing = await request(app).delete(`/api/profile/certifications/${certId}`);
+    expect(certMissing.status).toBe(404);
+    expect(certMissing.body.error.code).toBe('NOT_FOUND');
   });
 
   it('DELETE /api/profile/skills/99999 mengembalikan 404 NOT_FOUND', async () => {
