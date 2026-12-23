@@ -10,13 +10,19 @@ import { dashboardRouter } from './routes/dashboard.js';
 import { documentsRouter } from './routes/documents.js';
 import { gmailDraftRouter, gmailRouter } from './routes/gmail.js';
 import { healthRouter } from './routes/health.js';
+import { createJobSearchRouter } from './routes/jobSearch.js';
 import { jobsRouter } from './routes/jobs.js';
 import { profileRouter } from './routes/profile.js';
 import { screenshotsRouter } from './routes/screenshots.js';
 import { settingsRouter } from './routes/settings.js';
 import { suggestionsRouter } from './routes/suggestions.js';
+import type { JobSearchService } from './services/jobSearchService.js';
 
-export function createApp(): Express {
+export interface CreateAppOptions {
+  jobSearchService?: JobSearchService;
+}
+
+export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
 
   app.use(helmet());
@@ -27,6 +33,7 @@ export function createApp(): Express {
   app.use('/api/profile', profileRouter);
   app.use('/api/settings', settingsRouter);
   app.use('/api/dashboard', dashboardRouter);
+  app.use('/api/job-search', createJobSearchRouter(options.jobSearchService));
   app.use('/api/jobs/:jobId/suggestions', suggestionsRouter);
   app.use('/api/jobs/:jobId/documents', documentsRouter);
   app.use('/api/jobs/:jobId/gmail-draft', gmailDraftRouter);

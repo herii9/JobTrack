@@ -1,6 +1,6 @@
-import { HybridJobTrackService } from './hybridJobTrackService';
-import type { JobTrackService } from './jobTrackService';
-import { MockJobTrackService } from './mockJobTrackService';
+// Titik masuk layanan produksi JobTrack: 100% terhubung ke backend API melalui HttpJobTrackService.
 
-export const mockJobTrackService = new MockJobTrackService();
-export const jobTrackService: JobTrackService = new HybridJobTrackService(mockJobTrackService);
+import { HttpJobTrackService } from './httpJobTrackService';
+import type { JobTrackService } from './jobTrackService';
+
+export const jobTrackService: JobTrackService = new HttpJobTrackService();

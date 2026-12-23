@@ -4,7 +4,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ProfileProvider } from '../../context/ProfileContext';
-import { mockJobTrackService } from '../../services';
+import { jobTrackService } from '../../services';
+import type { MockJobTrackService } from '../../services/mockJobTrackService';
 import { TrackerPage } from '../TrackerPage';
 
 function renderTrackerPage() {
@@ -93,11 +94,11 @@ describe('TrackerPage', () => {
   });
 
   it('menampilkan EmptyState saat belum ada lamaran sama sekali', async () => {
-    mockJobTrackService.setEmptyMode(true);
+    (jobTrackService as MockJobTrackService).setEmptyMode(true);
     renderTrackerPage();
 
     expect(await screen.findByText('Belum ada lamaran dilacak')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cari Lowongan' })).toBeInTheDocument();
-    mockJobTrackService.setEmptyMode(false);
+    (jobTrackService as MockJobTrackService).setEmptyMode(false);
   });
 });
