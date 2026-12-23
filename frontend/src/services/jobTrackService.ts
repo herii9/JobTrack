@@ -5,6 +5,10 @@ import type {
   ConfirmScreenshotJobInput,
   CreateGmailDraftInput,
   CreateJobInput,
+  CvImportApplyResponse,
+  CvImportParsedData,
+  CvImportParseInput,
+  CvImportPreviewResponse,
   DashboardSummary,
   EducationInput,
   EducationItem,
@@ -49,6 +53,10 @@ export interface JobTrackService {
   createProject(input: ProjectInput): Promise<ProjectItem>;
   updateProject(id: number, input: ProjectInput): Promise<ProjectItem>;
   deleteProject(id: number): Promise<void>;
+
+  previewCvImport(file: File): Promise<CvImportPreviewResponse>;
+  parseCvImport(input: CvImportParseInput): Promise<CvImportParsedData>;
+  applyCvImport(input: CvImportParsedData): Promise<CvImportApplyResponse>;
 
   getSettings(): Promise<SettingsData>;
   updateSettings(input: UpdateSettingsInput): Promise<SettingsData>;

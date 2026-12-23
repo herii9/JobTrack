@@ -314,3 +314,56 @@ export interface GmailDraftResult {
   attachedCoverLetter: boolean;
   createdAt: string;
 }
+
+export interface CvDetectedIdentity {
+  fullName: string;
+  email: string;
+  phone: string;
+  location: string;
+  linkedinUrl: string;
+  githubUrl: string;
+  portfolioUrl: string;
+}
+
+export interface CvImportPreviewResponse {
+  redactedText: string;
+  detectedIdentity: CvDetectedIdentity;
+  stats: {
+    charCount: number;
+    redactedCount: number;
+  };
+}
+
+export interface CvImportParseInput {
+  redactedText: string;
+  detectedIdentity?: Partial<CvDetectedIdentity>;
+}
+
+export interface CvImportParsedData {
+  identity: ProfileIdentity;
+  educations: EducationInput[];
+  skills: SkillInput[];
+  experiences: ExperienceInput[];
+  projects: ProjectInput[];
+}
+
+export interface CvImportApplySummary {
+  updatedIdentityFields: string[];
+  added: {
+    educations: number;
+    skills: number;
+    experiences: number;
+    projects: number;
+  };
+  skippedDuplicates: {
+    educations: number;
+    skills: number;
+    experiences: number;
+    projects: number;
+  };
+}
+
+export interface CvImportApplyResponse {
+  profile: ProfileData;
+  summary: CvImportApplySummary;
+}

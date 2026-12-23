@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { AppShell } from '../components/layout/AppShell';
+import { CvImportModal } from '../components/profile/CvImportModal';
 import { IdentityCard } from '../components/profile/IdentityCard';
 import { ProfileSections } from '../components/profile/ProfileSections';
 import { Banner } from '../components/ui/Banner';
@@ -10,6 +11,7 @@ import { useProfileSummary } from '../context/ProfileContext';
 import { jobTrackService } from '../services';
 import {
   ServiceError,
+  type CvImportApplyResponse,
   type ProfileData,
   type ProfileIdentity,
 } from '../types/jobtrack';
@@ -20,6 +22,8 @@ export function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [savingIdentity, setSavingIdentity] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importSummaryText, setImportSummaryText] = useState<string | null>(null);
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -59,14 +63,47 @@ export function ProfilePage() {
     }
   }
 
+  async function handleCvImportApplied(result: CvImportApplyResponse) {
+    setProfile(result.profile);
+    await refreshProfile();
+    const totalAdded =
+      result.summary.added.educations +
+      result.summary.added.experiences +
+      result.summary.added.projects +
+      result.summary.added.skills;
+    const totalSkipped =
+      result.summary.skippedDuplicates.educations +
+      result.summary.skippedDuplicates.experiences +
+      result.summary.skippedDuplicates.projects +
+      result.summary.skippedDuplicates.skills;
+    setImportSummaryText(
+      `Impor CV selesai: ${totalAdded} item ditambahkan, ${totalSkipped} duplikat dilewati, ${result.summary.updatedIdentityFields.length} field identitas kosong diisi.`
+    );
+  }
+
   return (
     <AppShell>
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Profil</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Satu-satunya sumber fakta untuk saran dan pembuatan CV serta Cover Letter.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900">Profil</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Satu-satunya sumber fakta untuk saran dan pembuatan CV serta Cover Letter.
+          </p>
+        </div>
+        <Button
+          variant="secondary"
+          iconClass="fa-solid fa-file-arrow-up"
+          onClick={() => setImportModalOpen(true)}
+        >
+          Impor CV
+        </Button>
       </div>
+
+      {importSummaryText ? (
+        <div className="mt-6">
+          <Banner variant="info" title="Impor CV berhasil" description={importSummaryText} />
+        </div>
+      ) : null}
 
       {errorMessage ? (
         <div className="mt-6">
@@ -208,6 +245,12 @@ export function ProfilePage() {
           />
         </div>
       ) : null}
+
+      <CvImportModal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        onApplied={handleCvImportApplied}
+      />
     </AppShell>
   );
 }
