@@ -221,7 +221,7 @@ export function ProfileSections({
               <input
                 aria-label="Tahun Masuk"
                 type="number"
-                value={eduForm.startYear}
+                value={eduForm.startYear > 0 ? eduForm.startYear : ''}
                 onChange={(e) =>
                   setEduForm((p) => ({ ...p, startYear: Number(e.target.value) || 0 }))
                 }
@@ -231,7 +231,7 @@ export function ProfileSections({
               <input
                 aria-label="Tahun Lulus"
                 type="number"
-                value={eduForm.graduationYear}
+                value={eduForm.graduationYear > 0 ? eduForm.graduationYear : ''}
                 onChange={(e) =>
                   setEduForm((p) => ({ ...p, graduationYear: Number(e.target.value) || 0 }))
                 }
@@ -262,7 +262,14 @@ export function ProfileSections({
                 <div>
                   <p className="text-sm font-semibold text-slate-900">{item.institution}</p>
                   <p className="text-sm text-slate-600">
-                    {item.degree} {item.major} · {item.startYear}–{item.graduationYear}
+                    {item.degree} {item.major}
+                    {item.startYear > 0 && item.graduationYear > 0
+                      ? ` · ${item.startYear}–${item.graduationYear}`
+                      : item.startYear > 0
+                        ? ` · ${item.startYear}`
+                        : item.graduationYear > 0
+                          ? ` · ${item.graduationYear}`
+                          : ''}
                     {item.gpa ? ` · IPK ${item.gpa}` : ''}
                   </p>
                 </div>

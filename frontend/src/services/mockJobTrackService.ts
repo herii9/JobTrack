@@ -9,6 +9,10 @@ import {
   type ConfirmScreenshotJobInput,
   type CreateGmailDraftInput,
   type CreateJobInput,
+  type CvImportApplyResponse,
+  type CvImportParsedData,
+  type CvImportParseInput,
+  type CvImportPreviewResponse,
   type DashboardSummary,
   type DatePostedFilter,
   type EducationInput,
@@ -732,5 +736,169 @@ export class MockJobTrackService implements JobTrackService {
       status: 'TERKIRIM',
       appliedAt: app.appliedAt ?? this.state.todayDate,
     });
+  }
+
+  async previewCvImport(_file: File): Promise<CvImportPreviewResponse> {
+    const redactedText = [
+      '{{NAMA}}',
+      '{{EMAIL}} | {{TELEPON}} | {{ALAMAT}}',
+      '{{TAUTAN}}',
+      '',
+      'PENDIDIKAN',
+      'Universitas Teknologi Nusantara - S1 Informatika (2021 - 2025)',
+      'SKILL',
+      'React, Docker',
+    ].join('\n');
+
+    return {
+      redactedText,
+      detectedIdentity: {
+        fullName: 'Nama dari CV',
+        email: 'cv@contoh.id',
+        phone: '081200001111',
+        location: 'Bandung',
+        linkedinUrl: '',
+        githubUrl: '',
+        portfolioUrl: '',
+      },
+      stats: {
+        charCount: redactedText.length,
+        redactedCount: 4,
+      },
+    };
+  }
+
+  async parseCvImport(input: CvImportParseInput): Promise<CvImportParsedData> {
+    return {
+      identity: {
+        fullName: input.detectedIdentity?.fullName ?? '',
+        headline: 'Fresh Graduate Informatika',
+        email: input.detectedIdentity?.email ?? '',
+        phone: input.detectedIdentity?.phone ?? '',
+        location: input.detectedIdentity?.location ?? '',
+        linkedinUrl: input.detectedIdentity?.linkedinUrl ?? '',
+        githubUrl: input.detectedIdentity?.githubUrl ?? '',
+        portfolioUrl: input.detectedIdentity?.portfolioUrl ?? '',
+        summary: 'Lulusan Informatika berpengalaman React dan TypeScript.',
+      },
+      educations: [
+        {
+          institution: 'Politeknik Negeri Bandung',
+          degree: 'D3',
+          major: 'Teknik Komputer',
+          startYear: 0,
+          graduationYear: 0,
+          gpa: '',
+        },
+      ],
+      skills: [
+        { name: 'React', level: 'MAHIR' },
+        { name: 'Docker', level: 'MENENGAH' },
+      ],
+      experiences: [
+        {
+          role: 'Backend Intern',
+          company: 'PT Nusantara Cloud',
+          period: 'Agu 2024 - Des 2024',
+          description: 'Membangun REST API Express.',
+        },
+      ],
+      projects: [
+        {
+          name: 'JobTrack Mock Project',
+          techStack: 'React, Express',
+          description: 'Proyek hasil impor CV.',
+          url: '',
+        },
+      ],
+    };
+  }
+
+  async applyCvImport(input: CvImportParsedData): Promise<CvImportApplyResponse> {
+    const norm = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ');
+    const summary: CvImportApplyResponse['summary'] = {
+      updatedIdentityFields: [],
+      added: { educations: 0, skills: 0, experiences: 0, projects: 0 },
+      skippedDuplicates: { educations: 0, skills: 0, experiences: 0, projects: 0 },
+    };
+
+    const identityFields: Array<keyof ProfileIdentity> = [
+      'fullName',
+      'headline',
+      'email',
+      'phone',
+      'location',
+      'linkedinUrl',
+      'githubUrl',
+      'portfolioUrl',
+      'summary',
+    ];
+    for (const field of identityFields) {
+      const incoming = (input.identity[field] ?? '').trim();
+      const current = (this.state.profile.identity[field] ?? '').trim();
+      if (!current && incoming) {
+        this.state.profile.identity[field] = incoming;
+        summary.updatedIdentityFields.push(field);
+      }
+    }
+
+    for (const edu of input.educations) {
+      if (!edu.institution.trim()) continue;
+      const dup = this.state.profile.educations.some(
+        (e) =>
+          norm(e.institution) === norm(edu.institution) &&
+          (norm(e.major) === norm(edu.major) ||
+            (edu.graduationYear > 0 && edu.graduationYear === e.graduationYear))
+      );
+      if (dup) {
+        summary.skippedDuplicates.educations += 1;
+        continue;
+      }
+      this.state.profile.educations.push({ id: this.allocId(), ...edu });
+      summary.added.educations += 1;
+    }
+
+    for (const exp of input.experiences) {
+      if (!exp.role.trim() && !exp.company.trim()) continue;
+      const dup = this.state.profile.experiences.some(
+        (e) =>
+          norm(e.company) === norm(exp.company) &&
+          norm(e.role) === norm(exp.role) &&
+          (!norm(exp.period) || !norm(e.period) || norm(exp.period) === norm(e.period))
+      );
+      if (dup) {
+        summary.skippedDuplicates.experiences += 1;
+        continue;
+      }
+      this.state.profile.experiences.push({ id: this.allocId(), ...exp });
+      summary.added.experiences += 1;
+    }
+
+    for (const proj of input.projects) {
+      if (!proj.name.trim()) continue;
+      const dup = this.state.profile.projects.some((p) => norm(p.name) === norm(proj.name));
+      if (dup) {
+        summary.skippedDuplicates.projects += 1;
+        continue;
+      }
+      this.state.profile.projects.push({ id: this.allocId(), ...proj });
+      summary.added.projects += 1;
+    }
+
+    for (const skill of input.skills) {
+      if (!skill.name.trim()) continue;
+      const dup = this.state.profile.skills.some((s) => norm(s.name) === norm(skill.name));
+      if (dup) {
+        summary.skippedDuplicates.skills += 1;
+        continue;
+      }
+      this.state.profile.skills.push({ id: this.allocId(), ...skill });
+      summary.added.skills += 1;
+    }
+
+    return {
+      profile: structuredClone(this.state.profile),
+      summary,
+    };
   }
 }

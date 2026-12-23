@@ -168,3 +168,195 @@ export function assertNoIdentityLeak(payload: unknown, map: IdentityRedactionMap
     }
   }
 }
+
+export type DetectedCvIdentity = ProfileIdentitySource;
+
+export interface CvRedactionResult {
+  redactedText: string;
+  detectedIdentity: DetectedCvIdentity;
+  map: IdentityRedactionMap;
+  redactedCount: number;
+}
+
+const CV_HEADING_PATTERNS = [
+  /^(curriculum\s+vitae|cv|resume|daftar\s+riwayat\s+hidup|profil\s+singkat|tentang\s+saya)$/i,
+  /^(pendidikan|education|pengalaman|experience|proyek|projects|keahlian|skills|ringkasan|summary)$/i,
+];
+
+const EMAIL_REGEX = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+const PHONE_REGEX = /(?:\+62|62|08)(?:[\s.-]?\d){7,13}\b|\+\d{1,3}(?:[\s.-]?\d){7,13}\b/g;
+const URL_REGEX = /(?:https?:\/\/|www\.)[^\s|,;)>]+|(?:linkedin\.com|github\.com)\/[^\s|,;)>]+/gi;
+const LABELED_ADDRESS_REGEX =
+  /^\s*(?:alamat|address|domisili|location|lokasi|kota)\s*[:\-]\s*(.+)$/gim;
+const STREET_LINE_REGEX =
+  /^\s*(?:jl\.?|jalan|gg\.?|gang|perum\.?|kp\.?|komplek|rt\s*\d+|rw\s*\d+).{4,}$/gim;
+
+function cleanUrlTrailingPunctuation(raw: string): string {
+  return raw.replace(/[.,;:!?)]+$/g, '').trim();
+}
+
+function isHeadingOrContactLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed) return true;
+  if (CV_HEADING_PATTERNS.some((re) => re.test(trimmed))) return true;
+  if (/@|\+?\d[\d\s.-]{6,}|https?:\/\/|www\.|linkedin\.com|github\.com/i.test(trimmed)) return true;
+  if (/^(alamat|address|domisili|location|lokasi|kota|email|telepon|telp|hp|phone)\s*[:\-]/i.test(trimmed)) {
+    return true;
+  }
+  return false;
+}
+
+/** Mendeteksi identitas pribadi dasar (nama, email, telepon, alamat, tautan) dari teks mentah CV secara lokal. */
+export function detectCvIdentity(rawText: string): {
+  identity: DetectedCvIdentity;
+  extraUrls: string[];
+  addressSpans: string[];
+} {
+  const normalized = rawText.replace(/\r\n/g, '\n');
+
+  // 1. Deteksi email pertama yang muncul di dokumen.
+  const emailMatches = normalized.match(EMAIL_REGEX) ?? [];
+  const email = emailMatches[0]?.trim() ?? '';
+
+  // 2. Deteksi nomor telepon (prioritaskan format Indonesia +62 / 08).
+  const phoneMatches = normalized.match(PHONE_REGEX) ?? [];
+  const phone = phoneMatches[0]?.trim() ?? '';
+
+  // 3. Deteksi semua URL/tautan dan klasifikasikan LinkedIn, GitHub, serta portofolio.
+  const rawUrls = (normalized.match(URL_REGEX) ?? []).map(cleanUrlTrailingPunctuation).filter(Boolean);
+  let linkedinUrl = '';
+  let githubUrl = '';
+  let portfolioUrl = '';
+  const extraUrls: string[] = [];
+
+  for (const url of rawUrls) {
+    const lower = url.toLowerCase();
+    if (lower.includes('linkedin.com')) {
+      if (!linkedinUrl) linkedinUrl = url;
+    } else if (lower.includes('github.com')) {
+      if (!githubUrl) githubUrl = url;
+    } else if (!portfolioUrl) {
+      portfolioUrl = url;
+    }
+    extraUrls.push(url);
+  }
+
+  // 4. Deteksi alamat/lokasi dari label eksplisit atau pola nama jalan di baris terpisah.
+  const addressSpans: string[] = [];
+  let location = '';
+  for (const match of normalized.matchAll(LABELED_ADDRESS_REGEX)) {
+    const value = match[1]?.trim();
+    if (value) {
+      addressSpans.push(value);
+      if (!location) location = value;
+    }
+  }
+  for (const match of normalized.matchAll(STREET_LINE_REGEX)) {
+    const value = match[0]?.trim();
+    if (value) {
+      addressSpans.push(value);
+      if (!location) location = value;
+    }
+  }
+
+  // 5. Deteksi baris nama dari 5 baris non-kosong teratas yang bukan heading CV maupun baris kontak.
+  const topLines = normalized
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, 5);
+
+  let fullName = '';
+  for (const line of topLines) {
+    if (isHeadingOrContactLine(line)) continue;
+    const wordCount = line.split(/\s+/).length;
+    if (wordCount >= 1 && wordCount <= 5 && line.length <= 60 && !/[|•]/.test(line)) {
+      fullName = line;
+      break;
+    }
+  }
+
+  return {
+    identity: {
+      fullName,
+      email,
+      phone,
+      location,
+      linkedinUrl,
+      githubUrl,
+      portfolioUrl,
+    },
+    extraUrls,
+    addressSpans,
+  };
+}
+
+/** Menggabungkan dua sumber identitas (mis. hasil deteksi CV + Profile DB) beserta nilai tambahan ke satu peta redaksi. */
+export function mergeIdentityMaps(
+  primary: ProfileIdentitySource,
+  secondary?: ProfileIdentitySource,
+  extraEntries: Array<{ token: string; value: string }> = []
+): IdentityRedactionMap {
+  const baseMap = buildIdentityMap(primary);
+  const combined: Array<{ token: string; value: string }> = [...baseMap.entries];
+
+  if (secondary) {
+    const secondaryMap = buildIdentityMap(secondary);
+    combined.push(...secondaryMap.entries);
+  }
+  combined.push(...extraEntries.filter((entry) => entry.value.trim().length > 0));
+
+  // Hilangkan duplikat nilai (case-insensitive) dan urutkan dari string terpanjang.
+  const seen = new Set<string>();
+  const deduped: Array<{ token: string; value: string }> = [];
+  for (const entry of combined) {
+    const trimmed = entry.value.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push({ token: entry.token, value: trimmed });
+  }
+  deduped.sort((a, b) => b.value.length - a.value.length);
+
+  return {
+    ...baseMap,
+    entries: deduped,
+  };
+}
+
+/** Mendeteksi identitas lokal dari teks CV, menggabungkannya dengan Profile DB bila ada, lalu mengembalikan teks teredaksi. */
+export function detectAndRedactCvText(
+  rawText: string,
+  existingProfile?: ProfileIdentitySource
+): CvRedactionResult {
+  const detected = detectCvIdentity(rawText);
+  const extraEntries: Array<{ token: string; value: string }> = [
+    ...detected.extraUrls.map((value) => ({ token: '{{TAUTAN}}', value })),
+    ...detected.addressSpans.map((value) => ({ token: '{{ALAMAT}}', value })),
+  ];
+
+  // Tangkap juga email atau nomor telepon tambahan yang muncul lebih dari satu kali dengan nilai berbeda.
+  for (const email of rawText.match(EMAIL_REGEX) ?? []) {
+    extraEntries.push({ token: '{{EMAIL}}', value: email.trim() });
+  }
+  for (const phone of rawText.match(PHONE_REGEX) ?? []) {
+    extraEntries.push({ token: '{{TELEPON}}', value: phone.trim() });
+  }
+
+  const map = mergeIdentityMaps(detected.identity, existingProfile, extraEntries);
+  const redactedText = redactText(rawText.replace(/\r\n/g, '\n'), map);
+
+  // Hitung berapa entri unik dari peta redaksi yang benar-benar tergantikan di dalam teks.
+  const lowerRaw = rawText.toLowerCase();
+  const redactedCount = map.entries.filter((entry) =>
+    lowerRaw.includes(entry.value.toLowerCase())
+  ).length;
+
+  return {
+    redactedText,
+    detectedIdentity: detected.identity,
+    map,
+    redactedCount,
+  };
+}

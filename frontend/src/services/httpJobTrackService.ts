@@ -7,6 +7,10 @@ import type {
   ConfirmScreenshotJobInput,
   CreateGmailDraftInput,
   CreateJobInput,
+  CvImportApplyResponse,
+  CvImportParsedData,
+  CvImportParseInput,
+  CvImportPreviewResponse,
   DashboardSummary,
   EducationInput,
   EducationItem,
@@ -131,6 +135,27 @@ export class HttpJobTrackService implements JobTrackService {
   deleteProject(id: number): Promise<void> {
     return apiRequest<void>(`/api/profile/projects/${id}`, {
       method: 'DELETE',
+    });
+  }
+
+  // Impor CV (PDF lokal -> pratinjau redaksi -> parse AI terkonfirmasi -> simpan aditif)
+  previewCvImport(file: File): Promise<CvImportPreviewResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiUpload<CvImportPreviewResponse>('/api/profile/import-cv/preview', formData);
+  }
+
+  parseCvImport(input: CvImportParseInput): Promise<CvImportParsedData> {
+    return apiRequest<CvImportParsedData>('/api/profile/import-cv/parse', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  applyCvImport(input: CvImportParsedData): Promise<CvImportApplyResponse> {
+    return apiRequest<CvImportApplyResponse>('/api/profile/import-cv/apply', {
+      method: 'POST',
+      body: JSON.stringify(input),
     });
   }
 

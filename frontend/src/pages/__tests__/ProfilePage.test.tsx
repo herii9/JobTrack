@@ -4,6 +4,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ProfileProvider } from '../../context/ProfileContext';
+import { jobTrackService } from '../../services';
+import { ServiceError } from '../../types/jobtrack';
 import { ProfilePage } from '../ProfilePage';
 
 function renderProfilePage() {
@@ -92,5 +94,79 @@ describe('ProfilePage', () => {
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(screen.queryByText('Python')).not.toBeInTheDocument();
     confirmSpy.mockRestore();
+  });
+
+  it('menjalankan alur Impor CV 3 langkah: tidak memanggil AI sebelum konfirmasi, menampilkan tahun 0 kosong, dan menyimpan aditif', async () => {
+    const user = userEvent.setup();
+    const parseSpy = vi.spyOn(jobTrackService, 'parseCvImport');
+    const applySpy = vi.spyOn(jobTrackService, 'applyCvImport');
+    renderProfilePage();
+
+    await screen.findByRole('heading', { name: 'Dimas Pratama' });
+    await user.click(screen.getByRole('button', { name: 'Impor CV' }));
+
+    const fileInput = screen.getByLabelText('Pilih file PDF CV');
+    const pdfFile = new File(['%PDF-1.4'], 'cv.pdf', { type: 'application/pdf' });
+    await user.upload(fileInput, pdfFile);
+
+    // Langkah 2: banner peringatan privasi dan textarea teredaksi tampil; AI belum dipanggil.
+    expect(await screen.findByText('Teks ini akan dikirim ke layanan AI')).toBeInTheDocument();
+    expect(parseSpy).not.toHaveBeenCalled();
+
+    const textarea = screen.getByLabelText('Teks CV teredaksi');
+    await user.type(textarea, '\nBaris disunting');
+    await user.click(screen.getByRole('button', { name: 'Kirim ke AI' }));
+
+    // AI dipanggil dengan teks hasil suntingan pengguna.
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+    expect(parseSpy.mock.calls[0][0].redactedText).toContain('Baris disunting');
+
+    // Langkah 3: tahun pendidikan 0 harus tampil kosong (bukan "0").
+    expect(await screen.findByLabelText('Pendidikan 1 Tahun Masuk')).toHaveValue(null);
+    expect(screen.getByLabelText('Pendidikan 1 Tahun Lulus')).toHaveValue(null);
+
+    await user.click(screen.getByRole('button', { name: 'Simpan ke Profil' }));
+    expect(applySpy).toHaveBeenCalledTimes(1);
+
+    // Nama identitas lama tidak tertimpa, item baru muncul, dan tidak tampil "0–0".
+    expect(await screen.findByText('Politeknik Negeri Bandung')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Dimas Pratama' })).toBeInTheDocument();
+    expect(screen.getByText('D3 Teknik Komputer')).toBeInTheDocument();
+    expect(screen.queryByText(/0–0/)).not.toBeInTheDocument();
+    expect(await screen.findByText('Impor CV berhasil')).toBeInTheDocument();
+
+    parseSpy.mockRestore();
+    applySpy.mockRestore();
+  });
+
+  it('menampilkan galat PDF_NO_TEXT dan tidak lanjut ke tahap AI untuk PDF hasil scan', async () => {
+    const user = userEvent.setup();
+    const previewSpy = vi
+      .spyOn(jobTrackService, 'previewCvImport')
+      .mockRejectedValueOnce(
+        new ServiceError(
+          'PDF_NO_TEXT',
+          'PDF tidak berisi teks. Gunakan PDF yang dibuat dari dokumen digital, bukan hasil scan.'
+        )
+      );
+    const parseSpy = vi.spyOn(jobTrackService, 'parseCvImport');
+    renderProfilePage();
+
+    await screen.findByRole('heading', { name: 'Dimas Pratama' });
+    await user.click(screen.getByRole('button', { name: 'Impor CV' }));
+
+    const fileInput = screen.getByLabelText('Pilih file PDF CV');
+    await user.upload(fileInput, new File(['%PDF-1.4'], 'scan.pdf', { type: 'application/pdf' }));
+
+    expect(
+      await screen.findByText(
+        'PDF tidak berisi teks. Gunakan PDF yang dibuat dari dokumen digital, bukan hasil scan.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Teks ini akan dikirim ke layanan AI')).not.toBeInTheDocument();
+    expect(parseSpy).not.toHaveBeenCalled();
+
+    previewSpy.mockRestore();
+    parseSpy.mockRestore();
   });
 });
