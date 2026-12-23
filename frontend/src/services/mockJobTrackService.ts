@@ -6,6 +6,8 @@ import {
   type AiSuggestionItem,
   type ApplicationFilterParams,
   type ApplicationItem,
+  type CertificationInput,
+  type CertificationItem,
   type ConfirmScreenshotJobInput,
   type CreateGmailDraftInput,
   type CreateJobInput,
@@ -246,6 +248,37 @@ export class MockJobTrackService implements JobTrackService {
     const idx = this.state.profile.projects.findIndex((p) => p.id === id);
     if (idx === -1) throw new ServiceError('NOT_FOUND', 'Data proyek tidak ditemukan.');
     this.state.profile.projects.splice(idx, 1);
+  }
+
+  async createCertification(input: CertificationInput): Promise<CertificationItem> {
+    const item: CertificationItem = {
+      id: this.allocId(),
+      name: input.name,
+      issuer: input.issuer ?? '',
+      issuedAt: input.issuedAt ?? '',
+      sortOrder: this.state.profile.certifications.length,
+    };
+    this.state.profile.certifications.push(item);
+    return structuredClone(item);
+  }
+
+  async updateCertification(id: number, input: CertificationInput): Promise<CertificationItem> {
+    const idx = this.state.profile.certifications.findIndex((c) => c.id === id);
+    if (idx === -1) throw new ServiceError('NOT_FOUND', 'Sertifikasi tidak ditemukan.');
+    const updated: CertificationItem = {
+      ...this.state.profile.certifications[idx],
+      name: input.name,
+      issuer: input.issuer ?? '',
+      issuedAt: input.issuedAt ?? '',
+    };
+    this.state.profile.certifications[idx] = updated;
+    return structuredClone(updated);
+  }
+
+  async deleteCertification(id: number): Promise<void> {
+    this.state.profile.certifications = this.state.profile.certifications.filter(
+      (c) => c.id !== id
+    );
   }
 
   async getSettings(): Promise<SettingsData> {
@@ -811,6 +844,13 @@ export class MockJobTrackService implements JobTrackService {
           url: '',
         },
       ],
+      certifications: [
+        {
+          name: 'BNSP Junior Web Developer',
+          issuer: 'BNSP',
+          issuedAt: 'Mei 2026',
+        },
+      ],
     };
   }
 
@@ -818,8 +858,14 @@ export class MockJobTrackService implements JobTrackService {
     const norm = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ');
     const summary: CvImportApplyResponse['summary'] = {
       updatedIdentityFields: [],
-      added: { educations: 0, skills: 0, experiences: 0, projects: 0 },
-      skippedDuplicates: { educations: 0, skills: 0, experiences: 0, projects: 0 },
+      added: { educations: 0, skills: 0, experiences: 0, projects: 0, certifications: 0 },
+      skippedDuplicates: {
+        educations: 0,
+        skills: 0,
+        experiences: 0,
+        projects: 0,
+        certifications: 0,
+      },
     };
 
     const identityFields: Array<keyof ProfileIdentity> = [
@@ -894,6 +940,23 @@ export class MockJobTrackService implements JobTrackService {
       }
       this.state.profile.skills.push({ id: this.allocId(), ...skill });
       summary.added.skills += 1;
+    }
+
+    for (const cert of input.certifications ?? []) {
+      if (!cert.name.trim()) continue;
+      const dup = this.state.profile.certifications.some(
+        (c) => norm(c.name) === norm(cert.name)
+      );
+      if (dup) {
+        summary.skippedDuplicates.certifications += 1;
+        continue;
+      }
+      this.state.profile.certifications.push({
+        id: this.allocId(),
+        ...cert,
+        sortOrder: this.state.profile.certifications.length,
+      });
+      summary.added.certifications += 1;
     }
 
     return {

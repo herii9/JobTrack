@@ -70,12 +70,14 @@ export function ProfilePage() {
       result.summary.added.educations +
       result.summary.added.experiences +
       result.summary.added.projects +
-      result.summary.added.skills;
+      result.summary.added.skills +
+      result.summary.added.certifications;
     const totalSkipped =
       result.summary.skippedDuplicates.educations +
       result.summary.skippedDuplicates.experiences +
       result.summary.skippedDuplicates.projects +
-      result.summary.skippedDuplicates.skills;
+      result.summary.skippedDuplicates.skills +
+      result.summary.skippedDuplicates.certifications;
     setImportSummaryText(
       `Impor CV selesai: ${totalAdded} item ditambahkan, ${totalSkipped} duplikat dilewati, ${result.summary.updatedIdentityFields.length} field identitas kosong diisi.`
     );
@@ -146,6 +148,7 @@ export function ProfilePage() {
             skills={profile.skills}
             experiences={profile.experiences}
             projects={profile.projects}
+            certifications={profile.certifications ?? []}
             onCreateEducation={async (input) => {
               const item = await jobTrackService.createEducation(input);
               setProfile((prev) =>
@@ -240,6 +243,38 @@ export function ProfilePage() {
               await jobTrackService.deleteProject(id);
               setProfile((prev) =>
                 prev ? { ...prev, projects: prev.projects.filter((p) => p.id !== id) } : prev
+              );
+            }}
+            onCreateCertification={async (input) => {
+              const item = await jobTrackService.createCertification(input);
+              setProfile((prev) =>
+                prev
+                  ? { ...prev, certifications: [...(prev.certifications ?? []), item] }
+                  : prev
+              );
+            }}
+            onUpdateCertification={async (id, input) => {
+              const item = await jobTrackService.updateCertification(id, input);
+              setProfile((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      certifications: (prev.certifications ?? []).map((c) =>
+                        c.id === id ? item : c
+                      ),
+                    }
+                  : prev
+              );
+            }}
+            onDeleteCertification={async (id) => {
+              await jobTrackService.deleteCertification(id);
+              setProfile((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      certifications: (prev.certifications ?? []).filter((c) => c.id !== id),
+                    }
+                  : prev
               );
             }}
           />

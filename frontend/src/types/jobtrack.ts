@@ -74,12 +74,27 @@ export interface ProjectItem {
 
 export type ProjectInput = Omit<ProjectItem, 'id'>;
 
+export interface CertificationItem {
+  id: number;
+  name: string;
+  issuer: string;
+  issuedAt: string;
+  sortOrder?: number;
+}
+
+export interface CertificationInput {
+  name: string;
+  issuer: string;
+  issuedAt: string;
+}
+
 export interface ProfileData {
   identity: ProfileIdentity;
   educations: EducationItem[];
   skills: SkillItem[];
   experiences: ExperienceItem[];
   projects: ProjectItem[];
+  certifications: CertificationItem[];
 }
 
 export interface SearchQuotaInfo {
@@ -345,6 +360,7 @@ export interface CvImportParsedData {
   skills: SkillInput[];
   experiences: ExperienceInput[];
   projects: ProjectInput[];
+  certifications: CertificationInput[];
 }
 
 export interface CvImportApplySummary {
@@ -354,12 +370,14 @@ export interface CvImportApplySummary {
     skills: number;
     experiences: number;
     projects: number;
+    certifications: number;
   };
   skippedDuplicates: {
     educations: number;
     skills: number;
     experiences: number;
     projects: number;
+    certifications: number;
   };
 }
 

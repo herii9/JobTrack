@@ -2,6 +2,8 @@ import type {
   AiSuggestionItem,
   ApplicationFilterParams,
   ApplicationItem,
+  CertificationInput,
+  CertificationItem,
   ConfirmScreenshotJobInput,
   CreateGmailDraftInput,
   CreateJobInput,
@@ -53,6 +55,9 @@ export interface JobTrackService {
   createProject(input: ProjectInput): Promise<ProjectItem>;
   updateProject(id: number, input: ProjectInput): Promise<ProjectItem>;
   deleteProject(id: number): Promise<void>;
+  createCertification(input: CertificationInput): Promise<CertificationItem>;
+  updateCertification(id: number, input: CertificationInput): Promise<CertificationItem>;
+  deleteCertification(id: number): Promise<void>;
 
   previewCvImport(file: File): Promise<CvImportPreviewResponse>;
   parseCvImport(input: CvImportParseInput): Promise<CvImportParsedData>;

@@ -579,6 +579,96 @@ export function CvImportModal({ open, onClose, onApplied }: CvImportModalProps) 
                 ))}
               </section>
 
+              {/* Sertifikasi */}
+              <section className="space-y-2">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Sertifikasi ({(parsed.certifications ?? []).length})
+                </h3>
+                {(parsed.certifications ?? []).map((cert, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2"
+                  >
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                      <input
+                        aria-label={`Sertifikasi ${idx + 1} Nama`}
+                        placeholder="Nama sertifikasi"
+                        value={cert.name}
+                        onChange={(e) =>
+                          setParsed((p) =>
+                            p
+                              ? {
+                                  ...p,
+                                  certifications: (p.certifications ?? []).map((item, i) =>
+                                    i === idx ? { ...item, name: e.target.value } : item
+                                  ),
+                                }
+                              : p
+                          )
+                        }
+                        className={INPUT_CLASS}
+                      />
+                      <input
+                        aria-label={`Sertifikasi ${idx + 1} Penerbit`}
+                        placeholder="Penerbit (opsional)"
+                        value={cert.issuer}
+                        onChange={(e) =>
+                          setParsed((p) =>
+                            p
+                              ? {
+                                  ...p,
+                                  certifications: (p.certifications ?? []).map((item, i) =>
+                                    i === idx ? { ...item, issuer: e.target.value } : item
+                                  ),
+                                }
+                              : p
+                          )
+                        }
+                        className={INPUT_CLASS}
+                      />
+                      <input
+                        aria-label={`Sertifikasi ${idx + 1} Tanggal`}
+                        placeholder="Tanggal (opsional)"
+                        value={cert.issuedAt}
+                        onChange={(e) =>
+                          setParsed((p) =>
+                            p
+                              ? {
+                                  ...p,
+                                  certifications: (p.certifications ?? []).map((item, i) =>
+                                    i === idx ? { ...item, issuedAt: e.target.value } : item
+                                  ),
+                                }
+                              : p
+                          )
+                        }
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div className="flex justify-end">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          setParsed((p) =>
+                            p
+                              ? {
+                                  ...p,
+                                  certifications: (p.certifications ?? []).filter(
+                                    (_, i) => i !== idx
+                                  ),
+                                }
+                              : p
+                          )
+                        }
+                      >
+                        Hapus
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </section>
+
               {/* Skill */}
               <section className="space-y-2">
                 <h3 className="text-sm font-semibold text-slate-900">
