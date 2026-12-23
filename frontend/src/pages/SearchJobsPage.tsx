@@ -324,12 +324,11 @@ export function SearchJobsPage() {
             <select
               id="search-date"
               value={filters.datePosted}
-              onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  datePosted: e.target.value as DatePostedFilter,
-                }))
-              }
+              onChange={(e) => {
+                const nextDate = e.target.value as DatePostedFilter;
+                setFilters((prev) => ({ ...prev, datePosted: nextDate }));
+                void runSearch({ ...appliedFilters, datePosted: nextDate }, false);
+              }}
               className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-line focus:border-brand"
             >
               <option value="ALL">Semua tanggal</option>
@@ -350,12 +349,11 @@ export function SearchJobsPage() {
             <select
               id="search-worktype"
               value={filters.workType}
-              onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  workType: e.target.value as WorkType | 'ALL',
-                }))
-              }
+              onChange={(e) => {
+                const nextWorkType = e.target.value as WorkType | 'ALL';
+                setFilters((prev) => ({ ...prev, workType: nextWorkType }));
+                void runSearch({ ...appliedFilters, workType: nextWorkType }, false);
+              }}
               className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-line focus:border-brand"
             >
               <option value="ALL">Semua tipe</option>
