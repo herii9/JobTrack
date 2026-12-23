@@ -11,15 +11,18 @@ import {
   previewCvImport,
 } from '../services/cvImportService.js';
 import {
+  createCertification,
   createEducation,
   createExperience,
   createProject,
   createSkill,
+  deleteCertification,
   deleteEducation,
   deleteExperience,
   deleteProject,
   deleteSkill,
   getFullProfile,
+  updateCertification,
   updateEducation,
   updateExperience,
   updateProfileIdentity,
@@ -71,6 +74,13 @@ const projectSchema = z.object({
   techStack: z.string().trim().min(1, 'Tech stack wajib diisi.'),
   description: z.string().trim().min(1, 'Deskripsi proyek wajib diisi.'),
   url: z.string().trim().optional().default(''),
+});
+
+const certificationSchema = z.object({
+  name: z.string().trim().min(1, 'Nama sertifikasi wajib diisi.'),
+  issuer: z.string().trim().optional().default(''),
+  issuedAt: z.string().trim().optional().default(''),
+  sortOrder: z.coerce.number().int().min(0).optional().default(0),
 });
 
 // Skema impor CV sengaja toleran terhadap string kosong agar field opsional yang tidak ditemukan di CV tidak gagal validasi.
@@ -147,6 +157,16 @@ const applyCvSchema = z.object({
         techStack: z.string().trim().optional().default(''),
         description: z.string().trim().optional().default(''),
         url: z.string().trim().optional().default(''),
+      })
+    )
+    .optional()
+    .default([]),
+  certifications: z
+    .array(
+      z.object({
+        name: z.string().trim().optional().default(''),
+        issuer: z.string().trim().optional().default(''),
+        issuedAt: z.string().trim().optional().default(''),
       })
     )
     .optional()
@@ -276,6 +296,32 @@ profileRouter.delete(
   validateRequest({ params: idParamSchema }),
   asyncRoute(async (req, res) => {
     await deleteProject(Number(req.params.id));
+    res.status(204).send();
+  })
+);
+
+// Certifications
+profileRouter.post(
+  '/certifications',
+  validateRequest({ body: certificationSchema }),
+  asyncRoute(async (req, res) => {
+    const data = await createCertification(req.body);
+    res.status(201).json(data);
+  })
+);
+profileRouter.put(
+  '/certifications/:id',
+  validateRequest({ params: idParamSchema, body: certificationSchema }),
+  asyncRoute(async (req, res) => {
+    const data = await updateCertification(Number(req.params.id), req.body);
+    res.status(200).json(data);
+  })
+);
+profileRouter.delete(
+  '/certifications/:id',
+  validateRequest({ params: idParamSchema }),
+  asyncRoute(async (req, res) => {
+    await deleteCertification(Number(req.params.id));
     res.status(204).send();
   })
 );

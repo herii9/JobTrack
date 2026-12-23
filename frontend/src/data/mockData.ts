@@ -351,6 +351,7 @@ export function createInitialMockState(): MockStoreState {
         url: 'https://github.com/dimaspratama/rekomendasi-buku',
       },
     ],
+    certifications: [],
   };
 
   const settings: SettingsData = {

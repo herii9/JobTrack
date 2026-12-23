@@ -27,6 +27,7 @@ export interface RedactableProfile extends ProfileIdentitySource {
   skills?: Array<{ name: string; level: string }>;
   experiences?: Array<{ role: string; company: string; period: string; description: string }>;
   projects?: Array<{ name: string; techStack: string; description: string; url: string }>;
+  certifications?: Array<{ name: string; issuer: string; issuedAt: string }>;
 }
 
 export interface IdentityRedactionMap {
@@ -130,6 +131,11 @@ export function redactProfileForAi(profile: RedactableProfile, map: IdentityReda
       techStack: proj.techStack,
       description: redactText(proj.description, map),
       url: proj.url.trim() ? '{{TAUTAN}}' : '',
+    })),
+    certifications: (profile.certifications ?? []).map((cert) => ({
+      name: redactText(cert.name, map),
+      issuer: redactText(cert.issuer, map),
+      issuedAt: redactText(cert.issuedAt, map),
     })),
   };
 }

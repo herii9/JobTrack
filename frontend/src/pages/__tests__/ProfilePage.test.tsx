@@ -121,15 +121,17 @@ describe('ProfilePage', () => {
     expect(parseSpy).toHaveBeenCalledTimes(1);
     expect(parseSpy.mock.calls[0][0].redactedText).toContain('Baris disunting');
 
-    // Langkah 3: tahun pendidikan 0 harus tampil kosong (bukan "0").
+    // Langkah 3: tahun pendidikan 0 harus tampil kosong (bukan "0"), dan bagian Sertifikasi tampil.
     expect(await screen.findByLabelText('Pendidikan 1 Tahun Masuk')).toHaveValue(null);
     expect(screen.getByLabelText('Pendidikan 1 Tahun Lulus')).toHaveValue(null);
+    expect(screen.getByLabelText('Sertifikasi 1 Nama')).toHaveValue('BNSP Junior Web Developer');
 
     await user.click(screen.getByRole('button', { name: 'Simpan ke Profil' }));
     expect(applySpy).toHaveBeenCalledTimes(1);
 
-    // Nama identitas lama tidak tertimpa, item baru muncul, dan tidak tampil "0–0".
+    // Nama identitas lama tidak tertimpa, item baru muncul (termasuk sertifikasi), dan tidak tampil "0–0".
     expect(await screen.findByText('Politeknik Negeri Bandung')).toBeInTheDocument();
+    expect(screen.getByText('BNSP Junior Web Developer')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Dimas Pratama' })).toBeInTheDocument();
     expect(screen.getByText('D3 Teknik Komputer')).toBeInTheDocument();
     expect(screen.queryByText(/0–0/)).not.toBeInTheDocument();
@@ -137,6 +139,42 @@ describe('ProfilePage', () => {
 
     parseSpy.mockRestore();
     applySpy.mockRestore();
+  });
+
+  it('menambah, mengedit (termasuk tanggal kosong), dan menghapus inline sertifikasi di layar Profil', async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    renderProfilePage();
+
+    expect(await screen.findByText('Belum ada data sertifikasi.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Tambah Sertifikasi' }));
+    await user.type(screen.getByLabelText('Nama Sertifikasi'), 'Bangkit Academy');
+    await user.type(screen.getByLabelText('Penerbit Sertifikasi'), 'Google, GoTo, Traveloka');
+    await user.type(screen.getByLabelText('Tanggal Sertifikasi'), 'Jan 2025');
+    await user.click(screen.getByRole('button', { name: 'Simpan Sertifikasi' }));
+
+    expect(await screen.findByText('Bangkit Academy')).toBeInTheDocument();
+    expect(screen.getByText('Google, GoTo, Traveloka · Jan 2025')).toBeInTheDocument();
+
+    const certRow = screen
+      .getByText('Bangkit Academy')
+      .closest('[data-testid^="certification-item-"]') as HTMLElement;
+
+    // Edit: kosongkan tanggal agar tidak menyisakan pemisah menggantung atau "0".
+    await user.click(within(certRow).getByRole('button', { name: 'Edit' }));
+    await user.clear(screen.getByLabelText('Tanggal Sertifikasi'));
+    await user.click(screen.getByRole('button', { name: 'Simpan Sertifikasi' }));
+
+    expect(await screen.findByText('Google, GoTo, Traveloka')).toBeInTheDocument();
+    expect(screen.queryByText(/Google, GoTo, Traveloka ·/)).not.toBeInTheDocument();
+
+    await user.click(within(certRow).getByRole('button', { name: 'Hapus' }));
+    await user.click(within(certRow).getByRole('button', { name: 'Ya, Hapus' }));
+
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(screen.queryByText('Bangkit Academy')).not.toBeInTheDocument();
+    confirmSpy.mockRestore();
   });
 
   it('menampilkan galat PDF_NO_TEXT dan tidak lanjut ke tahap AI untuk PDF hasil scan', async () => {

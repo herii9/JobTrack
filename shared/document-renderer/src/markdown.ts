@@ -82,11 +82,16 @@ export function renderMarkdownToAtsHtml(markdown: string): string {
       // Konvensi entri CV (pl8b): "### Judul || Periode" dirender satu baris kiri-kanan agar judul dan periode rapi.
       // Escape dan format inline dijalankan pada masing-masing sisi sebelum dirakit agar tetap aman terhadap XSS.
       if (level === 3) {
-        const sepIndex = rawContent.indexOf(' || ');
+        const sepIndex = rawContent.indexOf(' ||');
         if (sepIndex !== -1) {
           const titleRaw = rawContent.slice(0, sepIndex).trim();
-          const periodRaw = rawContent.slice(sepIndex + 4).trim();
+          const periodRaw = rawContent.slice(sepIndex + 3).trim();
           const titleHtml = renderInline(escapeHtml(titleRaw));
+          // Jika tanggal/periode kosong (mis. sertifikasi tanpa tanggal terbit), render <h3> biasa agar tidak menyisakan "||" mentah.
+          if (!periodRaw) {
+            blocks.push(`<h3>${titleHtml}</h3>`);
+            continue;
+          }
           const periodHtml = renderInline(escapeHtml(periodRaw));
           blocks.push(
             `<h3 class="jt-entry"><span class="jt-entry-title">${titleHtml}</span><span class="jt-entry-period">${periodHtml}</span></h3>`

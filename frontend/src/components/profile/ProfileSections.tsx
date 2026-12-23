@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import type {
+  CertificationInput,
+  CertificationItem,
   EducationInput,
   EducationItem,
   ExperienceInput,
@@ -19,6 +21,7 @@ export interface ProfileSectionsProps {
   skills: SkillItem[];
   experiences: ExperienceItem[];
   projects: ProjectItem[];
+  certifications: CertificationItem[];
   onCreateEducation: (input: EducationInput) => Promise<void>;
   onUpdateEducation: (id: number, input: EducationInput) => Promise<void>;
   onDeleteEducation: (id: number) => Promise<void>;
@@ -31,6 +34,9 @@ export interface ProfileSectionsProps {
   onCreateProject: (input: ProjectInput) => Promise<void>;
   onUpdateProject: (id: number, input: ProjectInput) => Promise<void>;
   onDeleteProject: (id: number) => Promise<void>;
+  onCreateCertification: (input: CertificationInput) => Promise<void>;
+  onUpdateCertification: (id: number, input: CertificationInput) => Promise<void>;
+  onDeleteCertification: (id: number) => Promise<void>;
 }
 
 const INPUT_CLASS =
@@ -79,6 +85,7 @@ export function ProfileSections({
   skills,
   experiences,
   projects,
+  certifications,
   onCreateEducation,
   onUpdateEducation,
   onDeleteEducation,
@@ -91,6 +98,9 @@ export function ProfileSections({
   onCreateProject,
   onUpdateProject,
   onDeleteProject,
+  onCreateCertification,
+  onUpdateCertification,
+  onDeleteCertification,
 }: ProfileSectionsProps) {
   // State form Pendidikan
   const [eduMode, setEduMode] = useState<'closed' | 'new' | number>('closed');
@@ -125,6 +135,14 @@ export function ProfileSections({
     url: '',
   });
 
+  // State form Sertifikasi
+  const [certMode, setCertMode] = useState<'closed' | 'new' | number>('closed');
+  const [certForm, setCertForm] = useState<CertificationInput>({
+    name: '',
+    issuer: '',
+    issuedAt: '',
+  });
+
   async function saveEducation() {
     if (!eduForm.institution.trim() || !eduForm.major.trim()) return;
     if (eduMode === 'new') await onCreateEducation(eduForm);
@@ -152,6 +170,18 @@ export function ProfileSections({
     if (projMode === 'new') await onCreateProject(projForm);
     else if (typeof projMode === 'number') await onUpdateProject(projMode, projForm);
     setProjMode('closed');
+  }
+
+  async function saveCertification() {
+    if (!certForm.name.trim()) return;
+    const payload: CertificationInput = {
+      name: certForm.name.trim(),
+      issuer: certForm.issuer.trim(),
+      issuedAt: certForm.issuedAt.trim(),
+    };
+    if (certMode === 'new') await onCreateCertification(payload);
+    else if (typeof certMode === 'number') await onUpdateCertification(certMode, payload);
+    setCertMode('closed');
   }
 
   return (
@@ -632,6 +662,107 @@ export function ProfileSections({
                 </div>
               </div>
             ))
+          )}
+        </div>
+      </section>
+
+      {/* Sertifikasi */}
+      <section className="bg-white border border-slate-200 rounded-lg p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">Sertifikasi</h2>
+            <p className="text-sm text-slate-500">Sertifikat kompetensi atau pelatihan.</p>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            iconClass="fa-solid fa-plus"
+            onClick={() => {
+              setCertForm({ name: '', issuer: '', issuedAt: '' });
+              setCertMode('new');
+            }}
+          >
+            Tambah Sertifikasi
+          </Button>
+        </div>
+
+        {certMode !== 'closed' ? (
+          <div className="mt-4 p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <input
+                aria-label="Nama Sertifikasi"
+                type="text"
+                value={certForm.name}
+                onChange={(e) => setCertForm((p) => ({ ...p, name: e.target.value }))}
+                placeholder="Nama sertifikasi (contoh: BNSP Junior Web Developer)"
+                className={INPUT_CLASS}
+              />
+              <input
+                aria-label="Penerbit Sertifikasi"
+                type="text"
+                value={certForm.issuer}
+                onChange={(e) => setCertForm((p) => ({ ...p, issuer: e.target.value }))}
+                placeholder="Penerbit (opsional)"
+                className={INPUT_CLASS}
+              />
+              <input
+                aria-label="Tanggal Sertifikasi"
+                type="text"
+                value={certForm.issuedAt}
+                onChange={(e) => setCertForm((p) => ({ ...p, issuedAt: e.target.value }))}
+                placeholder="Tanggal (contoh: Mei 2026)"
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setCertMode('closed')}>
+                Batal
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => void saveCertification()}>
+                Simpan Sertifikasi
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="mt-4 divide-y divide-slate-100">
+          {certifications.length === 0 ? (
+            <p className="text-sm text-slate-500 py-2">Belum ada data sertifikasi.</p>
+          ) : (
+            certifications.map((item) => {
+              const metaParts = [item.issuer.trim(), item.issuedAt.trim()].filter(Boolean);
+              return (
+                <div
+                  key={item.id}
+                  data-testid={`certification-item-${item.id}`}
+                  className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">{item.name}</p>
+                    {metaParts.length > 0 ? (
+                      <p className="text-sm text-slate-600">{metaParts.join(' · ')}</p>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setCertForm({
+                          name: item.name,
+                          issuer: item.issuer,
+                          issuedAt: item.issuedAt,
+                        });
+                        setCertMode(item.id);
+                      }}
+                    >
+                      Edit
+                    </Button>
+                    <InlineDeleteButton onConfirm={() => onDeleteCertification(item.id)} />
+                  </div>
+                </div>
+              );
+            })
           )}
         </div>
       </section>

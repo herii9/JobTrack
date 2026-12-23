@@ -85,10 +85,11 @@ model Profile {
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
-  educations  Education[]
-  skills      Skill[]
-  experiences Experience[]
-  projects    Project[]
+  educations     Education[]
+  skills         Skill[]
+  experiences    Experience[]
+  projects       Project[]
+  certifications Certification[]
 }
 
 model Education {
@@ -131,6 +132,17 @@ model Project {
   techStack   String
   description String @db.Text
   url         String @default("")
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+}
+
+model Certification {
+  id        Int    @id @default(autoincrement())
+  profileId Int
+  name      String
+  issuer    String @default("")
+  issuedAt  String @default("")
+  sortOrder Int    @default(0)
 
   profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
 }

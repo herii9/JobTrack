@@ -108,6 +108,7 @@ export async function generateJobDocument(jobId: number) {
         skills: { orderBy: { id: 'asc' } },
         experiences: { orderBy: { id: 'asc' } },
         projects: { orderBy: { id: 'asc' } },
+        certifications: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] },
       },
     }),
     ensureSettings(),
@@ -144,12 +145,18 @@ export async function generateJobDocument(jobId: number) {
 
   const isEmail = job.applyMethod === 'EMAIL';
 
+  const certHeading = settings.documentLanguage === 'EN' ? '## CERTIFICATIONS' : '## SERTIFIKASI';
+  const hasCerts = profile.certifications.length > 0;
+
   const systemPrompt = [
     'Anda adalah penyusun CV ATS satu kolom, Cover Letter, dan draft email lamaran yang jujur.',
-    'Gunakan HANYA fakta dari profil master (0 skill atau pengalaman karangan).',
+    'Gunakan HANYA fakta dari profil master (0 skill, pengalaman, atau sertifikasi karangan).',
     'DILARANG menambahkan skill dari daftar forbiddenMissingSkills ke CV.',
     'Gunakan penanda {{NAMA}}, {{KONTAK}} apa adanya. Jangan mengarang nama, email, atau telepon.',
-    'Struktur cvMarkdown wajib mengikuti konvensi: # {{NAMA}}, baris berikutnya {{KONTAK}}, heading bagian kapital (## RINGKASAN PROFIL / ## SUMMARY, ## PENGALAMAN / ## EXPERIENCE, ## PENDIDIKAN / ## EDUCATION, ## PROYEK / ## PROJECTS, ## KEAHLIAN / ## SKILLS), dan baris entri memakai ### Judul || Periode.',
+    `Struktur cvMarkdown wajib mengikuti konvensi: # {{NAMA}}, baris berikutnya {{KONTAK}}, heading bagian kapital (## RINGKASAN PROFIL / ## SUMMARY, ## PENGALAMAN / ## EXPERIENCE, ## PENDIDIKAN / ## EDUCATION, ## PROYEK / ## PROJECTS${hasCerts ? `, ${certHeading}` : ''}, ## KEAHLIAN / ## SKILLS), dan baris entri memakai ### Judul || Periode.`,
+    hasCerts
+      ? `Sertakan bagian ${certHeading} setelah PROYEK dan sebelum KEAHLIAN memakai format ### Nama || Tanggal (atau ### Nama jika tanggal kosong) diikuti baris penerbit bila ada. DILARANG menambah sertifikasi di luar profile.certifications serta DILARANG mengubah nama atau tanggal sertifikasi.`
+      : 'Karena profile.certifications kosong, DILARANG menyertakan bagian ## SERTIFIKASI atau ## CERTIFICATIONS.',
     `Seluruh dokumen wajib ditulis dalam ${langLabel}.`,
     'Kembalikan JSON murni.',
   ].join(' ');
@@ -188,7 +195,12 @@ export async function generateJobDocument(jobId: number) {
   });
 
   // Isi ulang seluruh penanda identitas secara lokal sebelum disimpan ke database.
-  const cvMarkdown = restoreIdentity(aiResult.cvMarkdown, identityMap);
+  const rawCvMarkdown = restoreIdentity(aiResult.cvMarkdown, identityMap);
+  const cvMarkdown = enforceCertificationSection(
+    rawCvMarkdown,
+    profile.certifications,
+    settings.documentLanguage
+  );
   const coverLetterMarkdown = restoreIdentity(aiResult.coverLetterMarkdown, identityMap);
   const emailTo = isEmail ? job.applyTarget : '';
   const emailSubject = isEmail ? restoreIdentity(aiResult.emailSubject ?? '', identityMap) : '';
@@ -279,4 +291,67 @@ export async function saveJobDocument(jobId: number, input: SaveDocumentPayload)
   });
 
   return mapDocumentResponse(job, saved, job.application?.status ?? null);
+}
+
+/**
+ * Guard deterministik lokal untuk bagian SERTIFIKASI pada cvMarkdown:
+ * membuang bagian sertifikasi karangan AI, lalu menyusun ulang dari profile.certifications
+ * tepat sebelum KEAHLIAN/SKILLS (atau setelah PROYEK/PROJECTS) jika sertifikasi ada.
+ */
+function enforceCertificationSection(
+  cvMarkdown: string,
+  certifications: Array<{ name: string; issuer: string; issuedAt: string }>,
+  language: 'ID' | 'EN'
+): string {
+  const normalized = cvMarkdown.replace(/\r\n/g, '\n');
+  const lines = normalized.split('\n');
+  const cleanedLines: string[] = [];
+  let skippingCertSection = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (/^##\s+/i.test(trimmed)) {
+      if (/^##\s+(SERTIFIKASI|CERTIFICATIONS)\b/i.test(trimmed)) {
+        skippingCertSection = true;
+        continue;
+      }
+      skippingCertSection = false;
+    }
+    if (!skippingCertSection) {
+      cleanedLines.push(line);
+    }
+  }
+
+  const baseBody = cleanedLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (certifications.length === 0) {
+    return baseBody;
+  }
+
+  const heading = language === 'EN' ? '## CERTIFICATIONS' : '## SERTIFIKASI';
+  const entryLines: string[] = [heading];
+  for (const cert of certifications) {
+    const name = cert.name.trim();
+    if (!name) continue;
+    const issuedAt = cert.issuedAt.trim();
+    const issuer = cert.issuer.trim();
+    entryLines.push(issuedAt ? `### ${name} || ${issuedAt}` : `### ${name}`);
+    if (issuer) {
+      entryLines.push(issuer);
+    }
+  }
+
+  const certBlock = entryLines.join('\n');
+  const bodyLines = baseBody.split('\n');
+
+  // Cari heading KEAHLIAN / SKILLS agar SERTIFIKASI disisipkan tepat sebelumnya.
+  const skillsIdx = bodyLines.findIndex((line) =>
+    /^##\s+(KEAHLIAN|SKILLS)\b/i.test(line.trim())
+  );
+  if (skillsIdx !== -1) {
+    const before = bodyLines.slice(0, skillsIdx).join('\n').trimEnd();
+    const after = bodyLines.slice(skillsIdx).join('\n').trimStart();
+    return `${before}\n\n${certBlock}\n\n${after}`.trim();
+  }
+
+  return `${baseBody}\n\n${certBlock}`.trim();
 }

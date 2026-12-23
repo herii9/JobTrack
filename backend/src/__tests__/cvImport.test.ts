@@ -92,6 +92,7 @@ describe('API Impor CV (/api/profile/import-cv)', () => {
 
   beforeEach(async () => {
     mockCallTextJson.mockReset();
+    await prisma.certification.deleteMany();
     await prisma.education.deleteMany();
     await prisma.skill.deleteMany();
     await prisma.experience.deleteMany();
@@ -243,6 +244,18 @@ describe('API Impor CV (/api/profile/import-cv)', () => {
           url: '',
         },
       ],
+      certifications: [
+        {
+          name: 'BNSP Junior Web Developer',
+          issuer: 'BNSP',
+          issuedAt: 'Mei 2026',
+        },
+        {
+          name: 'Bangkit Academy {{NAMA}}',
+          issuer: '',
+          issuedAt: '',
+        },
+      ],
     });
 
     const parseRes = await request(app)
@@ -285,6 +298,7 @@ describe('API Impor CV (/api/profile/import-cv)', () => {
     // Pastikan prompt memuat aturan skill.level default MENENGAH tanpa menebak.
     expect(callArg.systemPrompt).toContain('MENENGAH');
     expect(callArg.systemPrompt.toLowerCase()).toContain('jangan menebak');
+    expect(callArg.systemPrompt).toContain('certifications');
 
     // Respons sudah diisi ulang lokal dan bebas kurung kurawal ganda / penanda tak dikenal.
     expect(parseRes.body.identity.fullName).toBe('Nadia Kusuma');
@@ -292,12 +306,25 @@ describe('API Impor CV (/api/profile/import-cv)', () => {
     expect(parseRes.body.identity.summary).not.toContain('{{');
     expect(parseRes.body.identity.summary).not.toContain('}}');
     expect(parseRes.body.identity.summary).not.toContain('RAHASIA');
+    expect(parseRes.body.certifications).toEqual([
+      {
+        name: 'BNSP Junior Web Developer',
+        issuer: 'BNSP',
+        issuedAt: 'Mei 2026',
+      },
+      {
+        name: 'Bangkit Academy Nadia Kusuma',
+        issuer: '',
+        issuedAt: '',
+      },
+    ]);
 
     // Belum ada perubahan ke DB pada tahap parse.
     expect(await prisma.education.count()).toBe(0);
     expect(await prisma.experience.count()).toBe(0);
     expect(await prisma.project.count()).toBe(0);
     expect(await prisma.skill.count()).toBe(0);
+    expect(await prisma.certification.count()).toBe(0);
   });
 
   it('meneruskan error AI_NOT_CONFIGURED (503) dan AI_SERVICE_ERROR (502) pada /parse', async () => {
@@ -365,6 +392,13 @@ describe('API Impor CV (/api/profile/import-cv)', () => {
             level: 'MAHIR',
           },
         },
+        certifications: {
+          create: {
+            name: 'BNSP Junior Web Developer',
+            issuer: 'BNSP',
+            issuedAt: 'Mei 2026',
+          },
+        },
       },
     });
 
@@ -422,6 +456,10 @@ describe('API Impor CV (/api/profile/import-cv)', () => {
           { name: 'react', level: 'MENENGAH' },
           { name: 'TypeScript', level: 'MENENGAH' },
         ],
+        certifications: [
+          { name: '  bnsp   junior web developer ', issuer: 'BNSP', issuedAt: 'Mei 2026' },
+          { name: 'Bangkit Academy Cloud Computing', issuer: '', issuedAt: '' },
+        ],
       });
 
     expect(applyRes.status).toBe(200);
@@ -440,13 +478,16 @@ describe('API Impor CV (/api/profile/import-cv)', () => {
       skills: 1,
       experiences: 1,
       projects: 1,
+      certifications: 1,
     });
     expect(applyRes.body.summary.skippedDuplicates).toEqual({
       educations: 1,
       skills: 1,
       experiences: 1,
       projects: 1,
+      certifications: 1,
     });
+    expect(applyRes.body.profile.certifications).toHaveLength(2);
   });
 
   it('menerima field opsional kosong dan array kosong pada /apply tanpa VALIDATION_ERROR', async () => {
@@ -468,6 +509,7 @@ describe('API Impor CV (/api/profile/import-cv)', () => {
         skills: [],
         experiences: [],
         projects: [],
+        certifications: [],
       });
 
     expect(res.status).toBe(200);
@@ -476,6 +518,7 @@ describe('API Impor CV (/api/profile/import-cv)', () => {
       skills: 0,
       experiences: 0,
       projects: 0,
+      certifications: 0,
     });
   });
 });

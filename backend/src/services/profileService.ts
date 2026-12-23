@@ -43,6 +43,13 @@ export interface ProjectPayload {
   url?: string;
 }
 
+export interface CertificationPayload {
+  name: string;
+  issuer?: string;
+  issuedAt?: string;
+  sortOrder?: number;
+}
+
 const PROFILE_SINGLETON_ID = 1;
 
 /** Memastikan baris profil singleton (id=1) selalu ada pada database kosong agar GET /api/profile tidak pernah 404. */
@@ -98,6 +105,7 @@ export async function getFullProfile() {
       skills: { orderBy: { id: 'asc' } },
       experiences: { orderBy: { id: 'asc' } },
       projects: { orderBy: { id: 'asc' } },
+      certifications: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] },
     },
   });
 
@@ -107,6 +115,7 @@ export async function getFullProfile() {
     skills: profile.skills.map(({ profileId: _p, ...rest }) => rest),
     experiences: profile.experiences.map(({ profileId: _p, ...rest }) => rest),
     projects: profile.projects.map(({ profileId: _p, ...rest }) => rest),
+    certifications: profile.certifications.map(({ profileId: _p, ...rest }) => rest),
   };
 }
 
@@ -263,4 +272,38 @@ export async function updateProject(id: number, input: ProjectPayload) {
 
 export async function deleteProject(id: number) {
   await prisma.project.delete({ where: { id } });
+}
+
+// --- Certifications ---
+export async function createCertification(input: CertificationPayload) {
+  await ensureProfile();
+  const created = await prisma.certification.create({
+    data: {
+      profileId: PROFILE_SINGLETON_ID,
+      name: input.name,
+      issuer: input.issuer ?? '',
+      issuedAt: input.issuedAt ?? '',
+      sortOrder: input.sortOrder ?? 0,
+    },
+  });
+  const { profileId: _p, ...rest } = created;
+  return rest;
+}
+
+export async function updateCertification(id: number, input: CertificationPayload) {
+  const updated = await prisma.certification.update({
+    where: { id },
+    data: {
+      name: input.name,
+      issuer: input.issuer ?? '',
+      issuedAt: input.issuedAt ?? '',
+      ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
+    },
+  });
+  const { profileId: _p, ...rest } = updated;
+  return rest;
+}
+
+export async function deleteCertification(id: number) {
+  await prisma.certification.delete({ where: { id } });
 }

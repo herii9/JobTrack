@@ -4,6 +4,8 @@ import type {
   AiSuggestionItem,
   ApplicationFilterParams,
   ApplicationItem,
+  CertificationInput,
+  CertificationItem,
   ConfirmScreenshotJobInput,
   CreateGmailDraftInput,
   CreateJobInput,
@@ -134,6 +136,26 @@ export class HttpJobTrackService implements JobTrackService {
 
   deleteProject(id: number): Promise<void> {
     return apiRequest<void>(`/api/profile/projects/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  createCertification(input: CertificationInput): Promise<CertificationItem> {
+    return apiRequest<CertificationItem>('/api/profile/certifications', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateCertification(id: number, input: CertificationInput): Promise<CertificationItem> {
+    return apiRequest<CertificationItem>(`/api/profile/certifications/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  }
+
+  deleteCertification(id: number): Promise<void> {
+    return apiRequest<void>(`/api/profile/certifications/${id}`, {
       method: 'DELETE',
     });
   }

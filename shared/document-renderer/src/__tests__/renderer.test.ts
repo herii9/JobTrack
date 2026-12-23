@@ -158,4 +158,49 @@ describe('@jobtrack/document-renderer', () => {
   it('memuat aturan list-style: disc untuk ul pada .jt-doc--cv agar bullet tampil di bawah Tailwind preflight', () => {
     expect(DOCUMENT_TEMPLATE_CSS).toMatch(/\.jt-doc--cv\s+ul\s*\{[^}]*list-style\s*:\s*disc/is);
   });
+
+  it('merender bagian SERTIFIKASI setelah PROYEK dan sebelum KEAHLIAN dengan entri ### Nama || Tanggal dan penerbit', () => {
+    const md = [
+      '# DIMAS PRATAMA',
+      'Bandung | dimas@contoh.id',
+      '## PROYEK',
+      '### SiPantau || React',
+      '- Aplikasi kas RT.',
+      '## SERTIFIKASI',
+      '### BNSP Junior Web Developer || Mei 2026',
+      'Badan Nasional Sertifikasi Profesi (BNSP)',
+      '## KEAHLIAN',
+      'React, TypeScript',
+    ].join('\n');
+
+    const html = renderDocumentPreviewHtml({ kind: 'cv', markdown: md });
+
+    expect(html).toContain('<h2>SERTIFIKASI</h2>');
+    expect(html).toContain(
+      '<h3 class="jt-entry"><span class="jt-entry-title">BNSP Junior Web Developer</span><span class="jt-entry-period">Mei 2026</span></h3>'
+    );
+    expect(html).toContain('<p>Badan Nasional Sertifikasi Profesi (BNSP)</p>');
+    expect(html.indexOf('<h2>PROYEK</h2>')).toBeLessThan(html.indexOf('<h2>SERTIFIKASI</h2>'));
+    expect(html.indexOf('<h2>SERTIFIKASI</h2>')).toBeLessThan(html.indexOf('<h2>KEAHLIAN</h2>'));
+
+    const printable = renderPrintableDocumentHtml({ kind: 'cv', markdown: md });
+    expect(printable).toContain(html);
+    expect(printable).not.toMatch(/<table/i);
+    expect(printable).not.toMatch(/<img/i);
+    expect(printable).not.toMatch(/<svg/i);
+  });
+
+  it('merender entri sertifikasi tanpa tanggal atau dengan pemisah || kosong tanpa meninggalkan karakter || mentah', () => {
+    const html = renderMarkdownToAtsHtml(
+      ['### Bangkit Academy', '### Bangkit Academy Cloud ||', '### Bangkit Academy ML ||   '].join(
+        '\n'
+      )
+    );
+
+    expect(html).toContain('<h3>Bangkit Academy</h3>');
+    expect(html).toContain('<h3>Bangkit Academy Cloud</h3>');
+    expect(html).toContain('<h3>Bangkit Academy ML</h3>');
+    expect(html).not.toContain('||');
+    expect(html).not.toContain('jt-entry-period');
+  });
 });
