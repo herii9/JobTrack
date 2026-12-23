@@ -28,82 +28,69 @@ const EMPTY_IDENTITY: DetectedCvIdentity = {
   portfolioUrl: '',
 };
 
-const optionalStringSchema = z
-  .string()
-  .optional()
-  .nullable()
-  .transform((value) => (value ?? '').trim());
-
-const optionalYearSchema = z
-  .union([z.number(), z.string(), z.null(), z.undefined()])
-  .transform((value) => {
-    if (value === null || value === undefined || value === '') return 0;
-    const num = Number(value);
-    return Number.isFinite(num) && num >= 1950 && num <= 2100 ? Math.trunc(num) : 0;
-  });
-
-const skillLevelSchema = z
-  .string()
-  .optional()
-  .nullable()
-  .transform((value): SkillLevel => {
-    const upper = (value ?? '').trim().toUpperCase();
-    if (upper === 'DASAR' || upper === 'MENENGAH' || upper === 'MAHIR') return upper;
-    return 'MENENGAH';
-  });
+const rawOptionalStringSchema = z.string().optional().nullable();
+const rawOptionalYearSchema = z.union([z.number(), z.string()]).optional().nullable();
 
 const aiCvOutputSchema = z.object({
-  headline: optionalStringSchema,
-  summary: optionalStringSchema,
+  headline: rawOptionalStringSchema,
+  summary: rawOptionalStringSchema,
   educations: z
     .array(
       z.object({
-        institution: optionalStringSchema,
-        degree: optionalStringSchema,
-        major: optionalStringSchema,
-        startYear: optionalYearSchema,
-        graduationYear: optionalYearSchema,
-        gpa: optionalStringSchema,
+        institution: rawOptionalStringSchema,
+        degree: rawOptionalStringSchema,
+        major: rawOptionalStringSchema,
+        startYear: rawOptionalYearSchema,
+        graduationYear: rawOptionalYearSchema,
+        gpa: rawOptionalStringSchema,
       })
     )
     .optional()
-    .nullable()
-    .transform((items) => items ?? []),
+    .nullable(),
   skills: z
     .array(
       z.object({
-        name: optionalStringSchema,
-        level: skillLevelSchema,
+        name: rawOptionalStringSchema,
+        level: rawOptionalStringSchema,
       })
     )
     .optional()
-    .nullable()
-    .transform((items) => items ?? []),
+    .nullable(),
   experiences: z
     .array(
       z.object({
-        role: optionalStringSchema,
-        company: optionalStringSchema,
-        period: optionalStringSchema,
-        description: optionalStringSchema,
+        role: rawOptionalStringSchema,
+        company: rawOptionalStringSchema,
+        period: rawOptionalStringSchema,
+        description: rawOptionalStringSchema,
       })
     )
     .optional()
-    .nullable()
-    .transform((items) => items ?? []),
+    .nullable(),
   projects: z
     .array(
       z.object({
-        name: optionalStringSchema,
-        techStack: optionalStringSchema,
-        description: optionalStringSchema,
-        url: optionalStringSchema,
+        name: rawOptionalStringSchema,
+        techStack: rawOptionalStringSchema,
+        description: rawOptionalStringSchema,
+        url: rawOptionalStringSchema,
       })
     )
     .optional()
-    .nullable()
-    .transform((items) => items ?? []),
+    .nullable(),
 });
+
+function toValidYear(value: number | string | null | undefined): number {
+  if (value === null || value === undefined || value === '') return 0;
+  const num = Number(value);
+  return Number.isFinite(num) && num >= 1950 && num <= 2100 ? Math.trunc(num) : 0;
+}
+
+function toSkillLevel(value: string | null | undefined): SkillLevel {
+  const upper = (value ?? '').trim().toUpperCase();
+  if (upper === 'DASAR' || upper === 'MENENGAH' || upper === 'MAHIR') return upper;
+  return 'MENENGAH';
+}
 
 export interface CvImportPreviewResult {
   redactedText: string;
@@ -259,7 +246,7 @@ export async function parseRedactedCvWithAi(
   });
 
   // Isi ulang seluruh penanda dikenal dan buang penanda {{...}} tak dikenal secara lokal.
-  const clean = (value: string) => restoreIdentity(value, map).trim();
+  const clean = (value: string | null | undefined) => restoreIdentity(value ?? '', map).trim();
 
   const parsed: CvImportParsedData = {
     identity: {
@@ -273,23 +260,23 @@ export async function parseRedactedCvWithAi(
       portfolioUrl: detectedIdentity.portfolioUrl,
       summary: clean(aiResult.summary),
     },
-    educations: aiResult.educations
+    educations: (aiResult.educations ?? [])
       .map((item) => ({
         institution: clean(item.institution),
         degree: clean(item.degree),
         major: clean(item.major),
-        startYear: item.startYear,
-        graduationYear: item.graduationYear,
+        startYear: toValidYear(item.startYear),
+        graduationYear: toValidYear(item.graduationYear),
         gpa: clean(item.gpa),
       }))
       .filter((item) => item.institution.length > 0),
-    skills: aiResult.skills
+    skills: (aiResult.skills ?? [])
       .map((item) => ({
         name: clean(item.name),
-        level: item.level,
+        level: toSkillLevel(item.level),
       }))
       .filter((item) => item.name.length > 0),
-    experiences: aiResult.experiences
+    experiences: (aiResult.experiences ?? [])
       .map((item) => ({
         role: clean(item.role),
         company: clean(item.company),
@@ -297,7 +284,7 @@ export async function parseRedactedCvWithAi(
         description: clean(item.description),
       }))
       .filter((item) => item.role.length > 0 || item.company.length > 0),
-    projects: aiResult.projects
+    projects: (aiResult.projects ?? [])
       .map((item) => ({
         name: clean(item.name),
         techStack: clean(item.techStack),
