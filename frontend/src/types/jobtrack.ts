@@ -6,6 +6,7 @@ export type ApplyMethod = 'EMAIL' | 'PORTAL';
 export type JobSource = 'SEARCH' | 'SCREENSHOT' | 'MANUAL';
 export type JobCardState = 'ACTIVE' | 'SAVED' | 'SKIPPED';
 export type SkillLevel = 'DASAR' | 'MENENGAH' | 'MAHIR';
+export type ExperienceCategory = 'KERJA' | 'ORGANISASI' | 'PELATIHAN';
 export type DocumentLanguage = 'ID' | 'EN';
 export type SuggestionTargetDoc = 'CV' | 'COVER_LETTER';
 export type SuggestionDecision = 'PENDING' | 'APPROVED' | 'EDITED' | 'REJECTED';
@@ -60,6 +61,7 @@ export interface ExperienceItem {
   company: string;
   period: string;
   description: string;
+  category: ExperienceCategory;
 }
 
 export type ExperienceInput = Omit<ExperienceItem, 'id'>;
@@ -70,6 +72,7 @@ export interface ProjectItem {
   techStack: string;
   description: string;
   url: string;
+  period: string;
 }
 
 export type ProjectInput = Omit<ProjectItem, 'id'>;

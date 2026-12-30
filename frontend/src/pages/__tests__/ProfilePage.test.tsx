@@ -207,4 +207,56 @@ describe('ProfilePage', () => {
     previewSpy.mockRestore();
     parseSpy.mockRestore();
   });
+
+  it('menambah pengalaman kategori Organisasi, mengubah ke Pelatihan, serta menambah proyek dengan dan tanpa periode', async () => {
+    const user = userEvent.setup();
+    renderProfilePage();
+
+    await screen.findByRole('heading', { name: 'Dimas Pratama' });
+
+    // Pengalaman kategori Organisasi -> ubah ke Pelatihan
+    await user.click(screen.getByRole('button', { name: 'Tambah Pengalaman' }));
+    await user.type(screen.getByLabelText('Peran'), 'Staf Kominfo');
+    await user.type(screen.getByLabelText('Perusahaan'), 'HIMATRO');
+    await user.type(screen.getByLabelText('Periode'), 'Apr 2024 – Nov 2024');
+    await user.selectOptions(screen.getByLabelText('Kategori Pengalaman'), 'ORGANISASI');
+    await user.type(screen.getByLabelText('Deskripsi Pengalaman'), 'Mengelola informasi akademik.');
+    await user.click(screen.getByRole('button', { name: 'Simpan Pengalaman' }));
+
+    const expRow = (await screen.findByText(/Staf Kominfo · HIMATRO/)).closest(
+      '[data-testid^="experience-item-"]'
+    ) as HTMLElement;
+    expect(within(expRow).getByText('Organisasi')).toBeInTheDocument();
+
+    await user.click(within(expRow).getByRole('button', { name: 'Edit' }));
+    await user.selectOptions(screen.getByLabelText('Kategori Pengalaman'), 'PELATIHAN');
+    await user.click(screen.getByRole('button', { name: 'Simpan Pengalaman' }));
+    expect(await within(expRow).findByText('Pelatihan')).toBeInTheDocument();
+
+    // Proyek dengan periode terisi
+    await user.click(screen.getByRole('button', { name: 'Tambah Proyek' }));
+    await user.type(screen.getByLabelText('Nama Proyek'), 'SPK ISPO');
+    await user.type(screen.getByLabelText('Periode Proyek'), 'Agu 2025 – Jun 2026');
+    await user.type(screen.getByLabelText('Tech Stack'), 'Laravel, PHP, MySQL');
+    await user.type(screen.getByLabelText('Deskripsi Proyek'), 'Sistem pendukung keputusan.');
+    await user.click(screen.getByRole('button', { name: 'Simpan Proyek' }));
+
+    const projRow = (await screen.findByText('SPK ISPO')).closest(
+      '[data-testid^="project-item-"]'
+    ) as HTMLElement;
+    expect(within(projRow).getByText('Agu 2025 – Jun 2026 · Laravel, PHP, MySQL')).toBeInTheDocument();
+
+    // Proyek tanpa periode tidak menampilkan pemisah menggantung
+    await user.click(screen.getByRole('button', { name: 'Tambah Proyek' }));
+    await user.type(screen.getByLabelText('Nama Proyek'), 'Proyek Polos');
+    await user.type(screen.getByLabelText('Tech Stack'), 'TypeScript');
+    await user.type(screen.getByLabelText('Deskripsi Proyek'), 'Tanpa periode.');
+    await user.click(screen.getByRole('button', { name: 'Simpan Proyek' }));
+
+    const projPlainRow = (await screen.findByText('Proyek Polos')).closest(
+      '[data-testid^="project-item-"]'
+    ) as HTMLElement;
+    expect(within(projPlainRow).getByText('TypeScript')).toBeInTheDocument();
+    expect(within(projPlainRow).queryByText(/· TypeScript/)).not.toBeInTheDocument();
+  });
 });

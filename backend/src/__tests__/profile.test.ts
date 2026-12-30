@@ -114,7 +114,7 @@ describe('API Profil (/api/profile)', () => {
     const skillDel = await request(app).delete(`/api/profile/skills/${skillId}`);
     expect(skillDel.status).toBe(204);
 
-    // Experience
+    // Experience: tanpa category default KERJA; mendukung ORGANISASI dan PELATIHAN
     const expCreate = await request(app).post('/api/profile/experiences').send({
       role: 'Frontend Intern',
       company: 'PT Contoh Tech',
@@ -122,6 +122,7 @@ describe('API Profil (/api/profile)', () => {
       description: 'Membangun UI React.',
     });
     expect(expCreate.status).toBe(201);
+    expect(expCreate.body.category).toBe('KERJA');
     const expId = expCreate.body.id as number;
 
     const expUpdate = await request(app).put(`/api/profile/experiences/${expId}`).send({
@@ -129,14 +130,28 @@ describe('API Profil (/api/profile)', () => {
       company: 'PT Contoh Tech',
       period: 'Jun – Des 2024',
       description: 'Membangun UI React dan Tailwind.',
+      category: 'PELATIHAN',
     });
     expect(expUpdate.status).toBe(200);
     expect(expUpdate.body.role).toBe('Junior Frontend');
+    expect(expUpdate.body.category).toBe('PELATIHAN');
+
+    const orgCreate = await request(app).post('/api/profile/experiences').send({
+      role: 'Staf Kominfo',
+      company: 'HIMATRO',
+      period: 'Apr 2024 – Nov 2024',
+      description: 'Mengelola informasi akademik.',
+      category: 'ORGANISASI',
+    });
+    expect(orgCreate.status).toBe(201);
+    expect(orgCreate.body.category).toBe('ORGANISASI');
+    const orgDel = await request(app).delete(`/api/profile/experiences/${orgCreate.body.id as number}`);
+    expect(orgDel.status).toBe(204);
 
     const expDel = await request(app).delete(`/api/profile/experiences/${expId}`);
     expect(expDel.status).toBe(204);
 
-    // Project
+    // Project: period opsional default "", boleh diisi teks bebas
     const projCreate = await request(app).post('/api/profile/projects').send({
       name: 'JobTrack',
       techStack: 'React, Express, Prisma',
@@ -144,6 +159,7 @@ describe('API Profil (/api/profile)', () => {
       url: 'https://github.com/contoh/jobtrack',
     });
     expect(projCreate.status).toBe(201);
+    expect(projCreate.body.period).toBe('');
     const projId = projCreate.body.id as number;
 
     const projUpdate = await request(app).put(`/api/profile/projects/${projId}`).send({
@@ -151,9 +167,24 @@ describe('API Profil (/api/profile)', () => {
       techStack: 'React, Express, Prisma, MySQL',
       description: 'Asisten lamaran kerja lokal.',
       url: 'https://github.com/contoh/jobtrack',
+      period: 'Agu 2025 – Jun 2026',
     });
     expect(projUpdate.status).toBe(200);
     expect(projUpdate.body.name).toBe('JobTrack v2');
+    expect(projUpdate.body.period).toBe('Agu 2025 – Jun 2026');
+
+    const projEmptyPeriod = await request(app).post('/api/profile/projects').send({
+      name: 'Proyek Tanpa Periode',
+      techStack: 'TypeScript',
+      description: 'Uji field opsional kosong.',
+      period: '',
+    });
+    expect(projEmptyPeriod.status).toBe(201);
+    expect(projEmptyPeriod.body.period).toBe('');
+    const projEmptyDel = await request(app).delete(
+      `/api/profile/projects/${projEmptyPeriod.body.id as number}`
+    );
+    expect(projEmptyDel.status).toBe(204);
 
     const projDel = await request(app).delete(`/api/profile/projects/${projId}`);
     expect(projDel.status).toBe(204);

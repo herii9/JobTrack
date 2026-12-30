@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE `experience` ADD COLUMN `category` ENUM('KERJA', 'ORGANISASI', 'PELATIHAN') NOT NULL DEFAULT 'KERJA';
+
+-- AlterTable
+ALTER TABLE `project` ADD COLUMN `period` VARCHAR(191) NOT NULL DEFAULT '';

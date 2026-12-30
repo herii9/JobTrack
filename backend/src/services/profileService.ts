@@ -1,6 +1,6 @@
 // Layanan Prisma untuk profil master single-user (id=1) beserta CRUD pendidikan, skill, pengalaman, dan proyek.
 
-import type { SkillLevel } from '@prisma/client';
+import type { ExperienceCategory, SkillLevel } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 
 export interface ProfileIdentityInput {
@@ -34,6 +34,7 @@ export interface ExperiencePayload {
   company: string;
   period: string;
   description: string;
+  category?: ExperienceCategory;
 }
 
 export interface ProjectPayload {
@@ -41,6 +42,7 @@ export interface ProjectPayload {
   techStack: string;
   description: string;
   url?: string;
+  period?: string;
 }
 
 export interface CertificationPayload {
@@ -216,6 +218,7 @@ export async function createExperience(input: ExperiencePayload) {
       company: input.company,
       period: input.period,
       description: input.description,
+      category: input.category ?? 'KERJA',
     },
   });
   const { profileId: _p, ...rest } = created;
@@ -230,6 +233,7 @@ export async function updateExperience(id: number, input: ExperiencePayload) {
       company: input.company,
       period: input.period,
       description: input.description,
+      category: input.category ?? 'KERJA',
     },
   });
   const { profileId: _p, ...rest } = updated;
@@ -250,6 +254,7 @@ export async function createProject(input: ProjectPayload) {
       techStack: input.techStack,
       description: input.description,
       url: input.url ?? '',
+      period: input.period ?? '',
     },
   });
   const { profileId: _p, ...rest } = created;
@@ -264,6 +269,7 @@ export async function updateProject(id: number, input: ProjectPayload) {
       techStack: input.techStack,
       description: input.description,
       url: input.url ?? '',
+      period: input.period ?? '',
     },
   });
   const { profileId: _p, ...rest } = updated;

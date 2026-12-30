@@ -331,6 +331,7 @@ export function createInitialMockState(): MockStoreState {
         period: 'Jun–Des 2024',
         description:
           'Membangun komponen antarmuka dashboard internal menggunakan React dan Tailwind CSS serta mengintegrasikan REST API.',
+        category: 'KERJA',
       },
     ],
     projects: [
@@ -341,6 +342,7 @@ export function createInitialMockState(): MockStoreState {
         description:
           'Aplikasi pencatatan kas RT dengan rekap transaksi bulanan dan autentikasi pengurus.',
         url: 'https://github.com/dimaspratama/sipantau',
+        period: '2024',
       },
       {
         id: 2,
@@ -349,6 +351,7 @@ export function createInitialMockState(): MockStoreState {
         description:
           'Proyek tugas akhir rekomendasi katalog buku perpustakaan berbasis kemiripan konten.',
         url: 'https://github.com/dimaspratama/rekomendasi-buku',
+        period: '2025',
       },
     ],
     certifications: [],

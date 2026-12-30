@@ -211,7 +211,11 @@ export class MockJobTrackService implements JobTrackService {
   }
 
   async createExperience(input: ExperienceInput): Promise<ExperienceItem> {
-    const item: ExperienceItem = { id: this.allocId(), ...input };
+    const item: ExperienceItem = {
+      id: this.allocId(),
+      ...input,
+      category: input.category ?? 'KERJA',
+    };
     this.state.profile.experiences.push(item);
     return { ...item };
   }
@@ -219,7 +223,7 @@ export class MockJobTrackService implements JobTrackService {
   async updateExperience(id: number, input: ExperienceInput): Promise<ExperienceItem> {
     const idx = this.state.profile.experiences.findIndex((e) => e.id === id);
     if (idx === -1) throw new ServiceError('NOT_FOUND', 'Data pengalaman tidak ditemukan.');
-    const updated: ExperienceItem = { id, ...input };
+    const updated: ExperienceItem = { id, ...input, category: input.category ?? 'KERJA' };
     this.state.profile.experiences[idx] = updated;
     return { ...updated };
   }
@@ -231,7 +235,11 @@ export class MockJobTrackService implements JobTrackService {
   }
 
   async createProject(input: ProjectInput): Promise<ProjectItem> {
-    const item: ProjectItem = { id: this.allocId(), ...input };
+    const item: ProjectItem = {
+      id: this.allocId(),
+      ...input,
+      period: input.period ?? '',
+    };
     this.state.profile.projects.push(item);
     return { ...item };
   }
@@ -239,7 +247,7 @@ export class MockJobTrackService implements JobTrackService {
   async updateProject(id: number, input: ProjectInput): Promise<ProjectItem> {
     const idx = this.state.profile.projects.findIndex((p) => p.id === id);
     if (idx === -1) throw new ServiceError('NOT_FOUND', 'Data proyek tidak ditemukan.');
-    const updated: ProjectItem = { id, ...input };
+    const updated: ProjectItem = { id, ...input, period: input.period ?? '' };
     this.state.profile.projects[idx] = updated;
     return { ...updated };
   }
@@ -834,6 +842,7 @@ export class MockJobTrackService implements JobTrackService {
           company: 'PT Nusantara Cloud',
           period: 'Agu 2024 - Des 2024',
           description: 'Membangun REST API Express.',
+          category: 'KERJA',
         },
       ],
       projects: [
@@ -842,6 +851,7 @@ export class MockJobTrackService implements JobTrackService {
           techStack: 'React, Express',
           description: 'Proyek hasil impor CV.',
           url: '',
+          period: '',
         },
       ],
       certifications: [
