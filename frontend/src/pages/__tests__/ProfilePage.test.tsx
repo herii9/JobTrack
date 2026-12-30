@@ -121,10 +121,14 @@ describe('ProfilePage', () => {
     expect(parseSpy).toHaveBeenCalledTimes(1);
     expect(parseSpy.mock.calls[0][0].redactedText).toContain('Baris disunting');
 
-    // Langkah 3: tahun pendidikan 0 harus tampil kosong (bukan "0"), dan bagian Sertifikasi tampil.
+    // Langkah 3: tahun pendidikan 0 harus tampil kosong (bukan "0"), bagian Sertifikasi, kategori pengalaman & periode proyek tampil.
     expect(await screen.findByLabelText('Pendidikan 1 Tahun Masuk')).toHaveValue(null);
     expect(screen.getByLabelText('Pendidikan 1 Tahun Lulus')).toHaveValue(null);
     expect(screen.getByLabelText('Sertifikasi 1 Nama')).toHaveValue('BNSP Junior Web Developer');
+    expect(screen.getByLabelText('Pengalaman 1 Kategori')).toHaveValue('KERJA');
+    expect(screen.getByLabelText('Proyek 1 Periode')).toHaveValue('');
+    await user.selectOptions(screen.getByLabelText('Pengalaman 1 Kategori'), 'PELATIHAN');
+    await user.type(screen.getByLabelText('Proyek 1 Periode'), '2025');
 
     await user.click(screen.getByRole('button', { name: 'Simpan ke Profil' }));
     expect(applySpy).toHaveBeenCalledTimes(1);

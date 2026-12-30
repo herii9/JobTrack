@@ -148,6 +148,7 @@ const applyCvSchema = z.object({
         company: z.string().trim().optional().default(''),
         period: z.string().trim().optional().default(''),
         description: z.string().trim().optional().default(''),
+        category: z.enum(['KERJA', 'ORGANISASI', 'PELATIHAN']).optional().default('KERJA'),
       })
     )
     .optional()
@@ -159,6 +160,7 @@ const applyCvSchema = z.object({
         techStack: z.string().trim().optional().default(''),
         description: z.string().trim().optional().default(''),
         url: z.string().trim().optional().default(''),
+        period: z.string().trim().optional().default(''),
       })
     )
     .optional()

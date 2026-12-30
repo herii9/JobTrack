@@ -65,15 +65,34 @@ describe('API Saran AI & Dokumen Awal', () => {
           create: [
             { name: 'React', level: 'MAHIR' },
             { name: 'TypeScript', level: 'MENENGAH' },
+            { name: 'Indonesia', level: 'MAHIR' },
+            { name: 'Inggris', level: 'MENENGAH' },
           ],
         },
         experiences: {
-          create: {
-            role: 'Frontend Intern',
-            company: 'PT Arkadia',
-            period: 'Jun – Des 2024',
-            description: 'Mengembangkan antarmuka web React.',
-          },
+          create: [
+            {
+              role: 'Frontend Intern',
+              company: 'PT Arkadia',
+              period: 'Jun – Des 2024',
+              description: 'Mengembangkan antarmuka web React.',
+              category: 'KERJA',
+            },
+            {
+              role: 'Staf Kominfo',
+              company: 'HIMATRO',
+              period: 'Apr 2024 – Nov 2024',
+              description: 'Mengelola informasi akademik mahasiswa.',
+              category: 'ORGANISASI',
+            },
+            {
+              role: 'Bangkit Academy 2024',
+              company: 'Google, GoTo, Traveloka',
+              period: 'Sep – Des 2024',
+              description: 'Mempelajari Kotlin dan integrasi API.',
+              category: 'PELATIHAN',
+            },
+          ],
         },
         projects: {
           create: {
@@ -81,6 +100,7 @@ describe('API Saran AI & Dokumen Awal', () => {
             techStack: 'React, Node.js',
             description: 'Aplikasi kas RT.',
             url: SECRET_IDENTITY.githubUrl,
+            period: 'Agu 2025 – Jun 2026',
           },
         },
         certifications: {
@@ -280,24 +300,28 @@ describe('API Saran AI & Dokumen Awal', () => {
       data: { documentLanguage: 'EN' },
     });
 
+    const [workExp, project] = await Promise.all([
+      prisma.experience.findFirstOrThrow({ where: { category: 'KERJA' } }),
+      prisma.project.findFirstOrThrow(),
+    ]);
+
     mockCallTextJson.mockResolvedValueOnce({
-      cvMarkdown: [
-        '# {{NAMA}}',
-        '{{KONTAK}}',
-        '',
-        '## SUMMARY',
-        'Frontend developer.',
-        '',
-        '## PROJECTS',
-        '### SiPantau || React, Node.js',
-        '',
-        '## CERTIFICATIONS',
-        '### AWS Solutions Architect Karangan || 2027',
-        '### BNSP Junior Web Developer || Januari 2020',
-        '',
-        '## SKILLS',
-        'React, TypeScript',
-      ].join('\n'),
+      cvSummary: 'Fresh graduate Informatics focused on React and TypeScript.',
+      technicalSkillGroups: [
+        { category: 'Web', skills: ['React', 'TypeScript', 'GraphQL'] },
+      ],
+      experienceBullets: [
+        {
+          experienceId: workExp.id,
+          bullets: ['Built responsive React dashboards with TypeScript.'],
+        },
+      ],
+      projectBullets: [
+        {
+          projectId: project.id,
+          bullets: ['Developed neighborhood cash management app.'],
+        },
+      ],
       coverLetterMarkdown: 'Dear Hiring Team,\n\nI am {{NAMA}}.\n\nSincerely,\n{{NAMA}}',
       emailSubject: 'Lamaran_FE_{{NAMA}}',
       emailBody: 'Dear Hiring Team,\n\nPlease find my application.\n\nRegards,\n{{NAMA}}',
@@ -320,23 +344,44 @@ describe('API Saran AI & Dokumen Awal', () => {
     expect(combinedPrompt).toContain('Lamaran_FE_NamaLengkap');
     expect(combinedPrompt).toMatch(/English|Inggris/i);
     expect(combinedPrompt).toContain('BNSP Junior Web Developer');
-    expect(combinedPrompt).toContain('CERTIFICATIONS');
 
-    // Cek hasil dokumen tersimpan: sudah diisi ulang lokal, bebas {{ }}, dan sertifikasi dijaga ketat sesuai Profil
-    expect(res.body.cvMarkdown).toContain(SECRET_IDENTITY.fullName);
-    expect(res.body.cvMarkdown).toContain(SECRET_IDENTITY.email);
-    expect(res.body.cvMarkdown).not.toContain('{{');
-    expect(res.body.cvMarkdown).not.toContain('AWS Solutions Architect Karangan');
-    expect(res.body.cvMarkdown).not.toContain('Januari 2020');
-    expect(res.body.cvMarkdown).toContain('## CERTIFICATIONS');
-    expect(res.body.cvMarkdown).toContain('### BNSP Junior Web Developer || Mei 2026');
-    expect(res.body.cvMarkdown).toContain('### Bangkit Academy\nGoogle, GoTo, Traveloka');
-    expect(res.body.cvMarkdown.indexOf('## PROJECTS')).toBeLessThan(
-      res.body.cvMarkdown.indexOf('## CERTIFICATIONS')
-    );
-    expect(res.body.cvMarkdown.indexOf('## CERTIFICATIONS')).toBeLessThan(
-      res.body.cvMarkdown.indexOf('## SKILLS')
-    );
+    // Cek hasil dokumen tersimpan: kontak tanpa protokol, bebas {{ }}, dan susunan EN tepat
+    const cv = res.body.cvMarkdown as string;
+    expect(cv).toContain(SECRET_IDENTITY.fullName);
+    expect(cv).toContain(SECRET_IDENTITY.phone);
+    expect(cv).toContain(SECRET_IDENTITY.email);
+    expect(cv).toContain('linkedin.com/in/rakarahasia778');
+    expect(cv).not.toContain('https://linkedin.com');
+    expect(cv).not.toContain('{{');
+    expect(cv).not.toContain('GraphQL'); // missingSkills wajib dibuang
+
+    const enOrder = [
+      '## PROFESSIONAL SUMMARY',
+      '## TECHNICAL SKILLS',
+      '## EXPERIENCE',
+      '## PROJECTS',
+      '## EDUCATION',
+      '## TRAINING AND CERTIFICATIONS',
+      '## ORGANIZATIONS',
+      '## LANGUAGES',
+    ];
+    for (let i = 0; i < enOrder.length; i += 1) {
+      expect(cv).toContain(enOrder[i]);
+      if (i > 0) {
+        expect(cv.indexOf(enOrder[i - 1])).toBeLessThan(cv.indexOf(enOrder[i]));
+      }
+    }
+
+    // Fakta deterministik dari Profil utuh & tidak diubah AI
+    expect(cv).toContain('- **Web:** React, TypeScript');
+    expect(cv).toContain('### Frontend Intern || Jun – Des 2024');
+    expect(cv).toContain('*Agu 2025 – Jun 2026 | React, Node.js*');
+    expect(cv).toContain('- Bangkit Academy 2024, Google, GoTo, Traveloka || Sep – Des 2024');
+    expect(cv).toContain('- BNSP Junior Web Developer, BNSP || Mei 2026');
+    expect(cv).toContain('- Bangkit Academy, Google, GoTo, Traveloka\n');
+    expect(cv).toContain('### Staf Kominfo | HIMATRO');
+    expect(cv).toContain('Indonesia (Advanced), Inggris (Intermediate)');
+
     expect(res.body.coverLetterMarkdown).toContain(SECRET_IDENTITY.fullName);
     expect(res.body.emailSubject).toContain(SECRET_IDENTITY.fullName);
     expect(res.body.emailBody).toContain(SECRET_IDENTITY.fullName);
@@ -350,7 +395,10 @@ describe('API Saran AI & Dokumen Awal', () => {
     });
 
     mockCallTextJson.mockResolvedValueOnce({
-      cvMarkdown: '# {{NAMA}}\n{{KONTAK}}',
+      cvSummary: 'Ringkasan',
+      technicalSkillGroups: [],
+      experienceBullets: [],
+      projectBullets: [],
       coverLetterMarkdown: 'Dear Team, {{NAMA}}',
       emailSubject: 'Harus kosong',
       emailBody: 'Harus kosong',
@@ -363,7 +411,10 @@ describe('API Saran AI & Dokumen Awal', () => {
     expect(portalRes.body.emailBody).toBe('');
 
     mockCallTextJson.mockResolvedValueOnce({
-      cvMarkdown: '# {{NAMA}}\n{{KONTAK}}',
+      cvSummary: 'Ringkasan',
+      technicalSkillGroups: [],
+      experienceBullets: [],
+      projectBullets: [],
       coverLetterMarkdown: 'Dear Team, {{NAMA}}',
       emailSubject: 'Lamaran_FE_{{NAMA}}',
       emailBody: 'Body',
@@ -396,27 +447,53 @@ describe('API Saran AI & Dokumen Awal', () => {
     expect(dbDoc.cvPdfPath).toBeNull();
   });
 
-  it('tidak menampilkan bagian SERTIFIKASI di cvMarkdown jika Profil tidak memiliki sertifikasi meski AI mengarangnya', async () => {
-    await prisma.certification.deleteMany();
+  it('bahasa ID menghasilkan urutan bagian Indonesia dan melewati bagian kosong saat data tidak ada', async () => {
     await prisma.userSettings.update({
       where: { id: 1 },
       data: { documentLanguage: 'ID' },
     });
 
     mockCallTextJson.mockResolvedValueOnce({
-      cvMarkdown: [
-        '# {{NAMA}}',
-        '{{KONTAK}}',
-        '',
-        '## PROYEK',
-        '### SiPantau || React, Node.js',
-        '',
-        '## SERTIFIKASI',
-        '### Sertifikat Palsu || 2025',
-        '',
-        '## KEAHLIAN',
-        'React, TypeScript',
-      ].join('\n'),
+      cvSummary: 'Lulusan Informatika.',
+      technicalSkillGroups: [{ category: 'Web', skills: ['React', 'TypeScript'] }],
+      experienceBullets: [],
+      projectBullets: [],
+      coverLetterMarkdown: 'Hormat saya, {{NAMA}}',
+      emailSubject: 'Lamaran',
+      emailBody: 'Halo {{NAMA}}',
+    });
+
+    const fullIdRes = await request(app).post(`/api/jobs/${portalJobId}/documents/generate`);
+    expect(fullIdRes.status).toBe(200);
+    const fullCv = fullIdRes.body.cvMarkdown as string;
+    const idOrder = [
+      '## RINGKASAN PROFIL',
+      '## KEAHLIAN TEKNIS',
+      '## PENGALAMAN',
+      '## PROYEK',
+      '## PENDIDIKAN',
+      '## PELATIHAN DAN SERTIFIKASI',
+      '## ORGANISASI',
+      '## BAHASA',
+    ];
+    for (let i = 0; i < idOrder.length; i += 1) {
+      expect(fullCv).toContain(idOrder[i]);
+      if (i > 0) {
+        expect(fullCv.indexOf(idOrder[i - 1])).toBeLessThan(fullCv.indexOf(idOrder[i]));
+      }
+    }
+    expect(fullCv).toContain('Indonesia (Mahir), Inggris (Menengah)');
+
+    // Hapus sertifikasi, pelatihan, organisasi, dan skill bahasa -> bagian terkait tidak muncul.
+    await prisma.certification.deleteMany();
+    await prisma.experience.deleteMany({ where: { category: { in: ['PELATIHAN', 'ORGANISASI'] } } });
+    await prisma.skill.deleteMany({ where: { name: { in: ['Indonesia', 'Inggris'] } } });
+
+    mockCallTextJson.mockResolvedValueOnce({
+      cvSummary: 'Lulusan Informatika.',
+      technicalSkillGroups: [{ category: 'Web', skills: ['React'] }],
+      experienceBullets: [],
+      projectBullets: [],
       coverLetterMarkdown: 'Hormat saya, {{NAMA}}',
       emailSubject: 'Lamaran',
       emailBody: 'Halo {{NAMA}}',
@@ -424,8 +501,90 @@ describe('API Saran AI & Dokumen Awal', () => {
 
     const res = await request(app).post(`/api/jobs/${portalJobId}/documents/generate`);
     expect(res.status).toBe(200);
-    expect(res.body.cvMarkdown).not.toContain('## SERTIFIKASI');
-    expect(res.body.cvMarkdown).not.toContain('## CERTIFICATIONS');
-    expect(res.body.cvMarkdown).not.toContain('Sertifikat Palsu');
+    expect(res.body.cvMarkdown).not.toContain('## PELATIHAN DAN SERTIFIKASI');
+    expect(res.body.cvMarkdown).not.toContain('## TRAINING AND CERTIFICATIONS');
+    expect(res.body.cvMarkdown).not.toContain('## ORGANISASI');
+    expect(res.body.cvMarkdown).not.toContain('## BAHASA');
+    expect(res.body.cvMarkdown).toContain('- **Lainnya:** TypeScript');
+  });
+
+  it('suggestionService toleran terhadap field non-kritis null/kosong, angka string, dan variasi huruf targetDoc', async () => {
+    const rawAiResponse = {
+      matchScore: '84',
+      matchReason: null,
+      matchedSkills: ['React', null, ''],
+      missingSkills: null,
+      suggestions: [
+        {
+          targetDoc: 'cover_letter',
+          section: '',
+          beforeText: null,
+          afterText: 'Lamaran untuk {{NAMA}}.',
+          reason: null,
+        },
+        {
+          targetDoc: 'CV',
+          section: 'Kosong',
+          beforeText: null,
+          afterText: '',
+          reason: null,
+        },
+      ],
+    };
+
+    mockCallTextJson.mockImplementationOnce(
+      async (params: { schema: { parse: (v: unknown) => unknown } }) =>
+        params.schema.parse(rawAiResponse)
+    );
+
+    const res = await request(app).post(`/api/jobs/${portalJobId}/suggestions/generate`);
+    expect(res.status).toBe(200);
+    expect(res.body.matchScore).toBe(undefined);
+    expect(res.body.job.matchScore).toBe(84);
+    expect(res.body.matchedSkills).toEqual(['React']);
+    expect(res.body.missingSkills).toEqual([]);
+    expect(res.body.totalCount).toBe(1);
+    expect(res.body.suggestions[0].targetDoc).toBe('COVER_LETTER');
+    expect(res.body.suggestions[0].section).toBe('Ringkasan Profil');
+    expect(res.body.suggestions[0].beforeText).toBe('');
+    expect(res.body.suggestions[0].reason).toBe('');
+    expect(res.body.suggestions[0].afterText).toContain(SECRET_IDENTITY.fullName);
+  });
+
+  it('menduplikasi panggilan POST /suggestions/generate paralel agar hanya memanggil AI 1 kali', async () => {
+    let resolveAi!: (val: unknown) => void;
+    const deferredAi = new Promise((resolve) => {
+      resolveAi = resolve;
+    });
+
+    mockCallTextJson.mockImplementationOnce(() => deferredAi);
+
+    const req1 = request(app).post(`/api/jobs/${portalJobId}/suggestions/generate`);
+    const req2 = request(app).post(`/api/jobs/${portalJobId}/suggestions/generate`);
+
+    // Beri jeda singkat agar kedua request masuk ke inFlight map sebelum respons AI selesai.
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    resolveAi({
+      matchScore: 78,
+      matchReason: 'Cukup cocok',
+      matchedSkills: ['React'],
+      missingSkills: [],
+      suggestions: [
+        {
+          targetDoc: 'CV',
+          section: 'Ringkasan Profil',
+          beforeText: 'Lama',
+          afterText: 'Baru',
+          reason: 'Lebih relevan',
+        },
+      ],
+    });
+
+    const [res1, res2] = await Promise.all([req1, req2]);
+    expect(res1.status).toBe(200);
+    expect(res2.status).toBe(200);
+    expect(mockCallTextJson).toHaveBeenCalledTimes(1);
+    expect(res1.body.job.matchScore).toBe(78);
+    expect(res2.body.job.matchScore).toBe(78);
   });
 });

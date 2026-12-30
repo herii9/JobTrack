@@ -16,22 +16,52 @@ import { mapJobDetail } from './jobService.js';
 import { ensureProfile } from './profileService.js';
 import { ensureSettings } from './settingsService.js';
 
-const suggestionAiSchema = z.object({
-  matchScore: z.number().min(0).max(100),
-  matchReason: z.string().default(''),
-  matchedSkills: z.array(z.string()).default([]),
-  missingSkills: z.array(z.string()).default([]),
+const nullableString = (fallback = '') =>
+  z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => (v ?? fallback).trim());
+
+const nullableStringArray = () =>
+  z
+    .array(z.string().nullable().optional())
+    .nullable()
+    .optional()
+    .transform((items) => (items ?? []).map((v) => (v ?? '').trim()).filter(Boolean));
+
+// Skema toleran terhadap null, angka string, dan variasi huruf targetDoc agar profil lengkap tidak gagal validasi.
+export const suggestionAiSchema = z.object({
+  matchScore: z
+    .union([z.number(), z.string(), z.null(), z.undefined()])
+    .transform((value) => {
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed)) return 0;
+      return Math.max(0, Math.min(100, Math.round(parsed)));
+    }),
+  matchReason: nullableString(''),
+  matchedSkills: nullableStringArray(),
+  missingSkills: nullableStringArray(),
   suggestions: z
     .array(
       z.object({
-        targetDoc: z.enum(['CV', 'COVER_LETTER']),
-        section: z.string().min(1),
-        beforeText: z.string().default(''),
-        afterText: z.string().min(1),
-        reason: z.string().default(''),
+        targetDoc: z
+          .string()
+          .nullable()
+          .optional()
+          .transform((value): 'CV' | 'COVER_LETTER' => {
+            const norm = (value ?? '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+            return norm.includes('COVER') || norm.includes('LETTER') ? 'COVER_LETTER' : 'CV';
+          }),
+        section: nullableString('Ringkasan Profil').transform((v) => v || 'Ringkasan Profil'),
+        beforeText: nullableString(''),
+        afterText: nullableString(''),
+        reason: nullableString(''),
       })
     )
-    .default([]),
+    .nullable()
+    .optional()
+    .transform((items) => items ?? []),
 });
 
 function toStringArray(value: unknown): string[] {
@@ -98,8 +128,27 @@ export async function getJobSuggestions(jobId: number) {
   return buildSuggestionsResponse(jobId);
 }
 
-/** Menghasilkan analisis kecocokan dan saran CV/CL dengan redaksi identitas sebelum panggilan AI dan pengisian ulang lokal sesudahnya. */
-export async function generateJobSuggestions(jobId: number) {
+const inFlightSuggestionGenerations = new Map<
+  number,
+  Promise<Awaited<ReturnType<typeof buildSuggestionsResponse>>>
+>();
+
+/** Menghasilkan analisis kecocokan dan saran CV/CL dengan deduplikasi request paralel per jobId (melindungi kuota AI dari double-fire StrictMode). */
+export function generateJobSuggestions(jobId: number) {
+  const existing = inFlightSuggestionGenerations.get(jobId);
+  if (existing) {
+    return existing;
+  }
+
+  const task = runGenerateJobSuggestions(jobId).finally(() => {
+    inFlightSuggestionGenerations.delete(jobId);
+  });
+  inFlightSuggestionGenerations.set(jobId, task);
+  return task;
+}
+
+/** Menjalankan proses analisis kecocokan dan saran CV/CL dengan redaksi identitas sebelum panggilan AI dan pengisian ulang lokal sesudahnya. */
+async function runGenerateJobSuggestions(jobId: number) {
   await ensureProfile();
   const [profile, settings, job] = await Promise.all([
     prisma.profile.findUniqueOrThrow({
@@ -128,6 +177,7 @@ export async function generateJobSuggestions(jobId: number) {
   const systemPrompt = [
     'Anda adalah asisten karir jujur untuk fresh graduate Informatika.',
     'Gunakan HANYA fakta pengalaman, pendidikan, proyek, sertifikasi, dan skill dari profil yang diberikan (0 skill/pengalaman/sertifikasi karangan).',
+    'Selaraskan saran CV dengan struktur bagian: Ringkasan Profil, Keahlian Teknis, Pengalaman, Proyek, Pelatihan dan Sertifikasi, dan Organisasi.',
     'DILARANG menambahkan skill yang tidak dimiliki kandidat (missingSkills) ke saran CV.',
     'Gunakan penanda {{NAMA}}, {{KONTAK}} apa adanya. Jangan mengarang nama, email, atau telepon.',
     `Seluruh saran teks (beforeText, afterText, reason, matchReason) wajib dalam ${langLabel}.`,
@@ -175,8 +225,9 @@ export async function generateJobSuggestions(jobId: number) {
   const ownedSkillsLower = new Set(profile.skills.map((s) => s.name.trim().toLowerCase()));
   const missingSkills = aiResult.missingSkills ?? [];
 
-  // Buang saran CV yang mencoba menambahkan skill dari missingSkills, lalu isi ulang penanda identitas lokal.
+  // Buang item afterText kosong dan saran CV yang menambahkan missingSkills, lalu isi ulang penanda identitas lokal.
   const validSuggestions = (aiResult.suggestions ?? [])
+    .filter((item) => item.afterText.trim().length > 0)
     .filter((item) => {
       if (item.targetDoc !== 'CV') return true;
       return !introducesMissingSkill(item.beforeText ?? '', item.afterText, missingSkills, ownedSkillsLower);

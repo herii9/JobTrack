@@ -2,7 +2,7 @@
 // Privasi ketat: tidak ada log isi CV/identitas/prompt/respons AI, dan file PDF sementara selalu dihapus di blok finally.
 
 import fs from 'node:fs';
-import type { SkillLevel } from '@prisma/client';
+import type { ExperienceCategory, SkillLevel } from '@prisma/client';
 import { z } from 'zod';
 import { callTextJson } from '../lib/aiClient.js';
 import {
@@ -63,6 +63,7 @@ const aiCvOutputSchema = z.object({
         company: rawOptionalStringSchema,
         period: rawOptionalStringSchema,
         description: rawOptionalStringSchema,
+        category: rawOptionalStringSchema,
       })
     )
     .optional()
@@ -74,6 +75,7 @@ const aiCvOutputSchema = z.object({
         techStack: rawOptionalStringSchema,
         description: rawOptionalStringSchema,
         url: rawOptionalStringSchema,
+        period: rawOptionalStringSchema,
       })
     )
     .optional()
@@ -100,6 +102,12 @@ function toSkillLevel(value: string | null | undefined): SkillLevel {
   const upper = (value ?? '').trim().toUpperCase();
   if (upper === 'DASAR' || upper === 'MENENGAH' || upper === 'MAHIR') return upper;
   return 'MENENGAH';
+}
+
+function toExperienceCategory(value: string | null | undefined): ExperienceCategory {
+  const upper = (value ?? '').trim().toUpperCase();
+  if (upper === 'ORGANISASI' || upper === 'PELATIHAN' || upper === 'KERJA') return upper;
+  return 'KERJA';
 }
 
 export interface CvImportPreviewResult {
@@ -138,12 +146,14 @@ export interface CvImportParsedData {
     company: string;
     period: string;
     description: string;
+    category: ExperienceCategory;
   }>;
   projects: Array<{
     name: string;
     techStack: string;
     description: string;
     url: string;
+    period: string;
   }>;
   certifications: Array<{
     name: string;
@@ -248,7 +258,8 @@ export async function parseRedactedCvWithAi(
     '2. Jika suatu field tidak ditemukan di teks CV, kosongkan dengan string kosong "" (atau 0 untuk startYear/graduationYear yang tidak tertulis).',
     '3. Untuk setiap item di array skills, setel skill.level ke "MENENGAH" kecuali teks CV menyebut level keahlian secara eksplisit (mis. Dasar/Pemula/Basic -> "DASAR", Mahir/Ahli/Expert -> "MAHIR"). Jangan menebak level.',
     '4. Pertahankan penanda {{NAMA}}, {{EMAIL}}, {{TELEPON}}, {{ALAMAT}}, {{TAUTAN}} apa adanya. Jangan mengarang nama, email, atau nomor telepon.',
-    '5. Kembalikan HANYA JSON valid dengan struktur: { "headline": string, "summary": string, "educations": [{ "institution": string, "degree": string, "major": string, "startYear": number, "graduationYear": number, "gpa": string }], "skills": [{ "name": string, "level": "DASAR"|"MENENGAH"|"MAHIR" }], "experiences": [{ "role": string, "company": string, "period": string, "description": string }], "projects": [{ "name": string, "techStack": string, "description": string, "url": string }], "certifications": [{ "name": string, "issuer": string, "issuedAt": string }] }.',
+    '5. Isi experiences[].category berdasarkan judul bagian di CV: PENGALAMAN -> "KERJA", ORGANISASI/PENGALAMAN ORGANISASI -> "ORGANISASI", PELATIHAN/Bootcamp/kursus -> "PELATIHAN" (jika ragu gunakan "KERJA"). Isi projects[].period bila tertulis di CV (kosongkan "" bila tidak tertulis).',
+    '6. Kembalikan HANYA JSON valid dengan struktur: { "headline": string, "summary": string, "educations": [{ "institution": string, "degree": string, "major": string, "startYear": number, "graduationYear": number, "gpa": string }], "skills": [{ "name": string, "level": "DASAR"|"MENENGAH"|"MAHIR" }], "experiences": [{ "role": string, "company": string, "period": string, "description": string, "category": "KERJA"|"ORGANISASI"|"PELATIHAN" }], "projects": [{ "name": string, "techStack": string, "description": string, "url": string, "period": string }], "certifications": [{ "name": string, "issuer": string, "issuedAt": string }] }.',
   ].join('\n');
 
   const userPrompt = `Ekstrak data profil terstruktur dari teks CV teredaksi berikut:\n\n${safeText}`;
@@ -299,6 +310,7 @@ export async function parseRedactedCvWithAi(
         company: clean(item.company),
         period: clean(item.period),
         description: clean(item.description),
+        category: toExperienceCategory(item.category),
       }))
       .filter((item) => item.role.length > 0 || item.company.length > 0),
     projects: (aiResult.projects ?? [])
@@ -307,6 +319,7 @@ export async function parseRedactedCvWithAi(
         techStack: clean(item.techStack),
         description: clean(item.description),
         url: clean(item.url),
+        period: clean(item.period),
       }))
       .filter((item) => item.name.length > 0),
     certifications: (aiResult.certifications ?? [])
@@ -445,6 +458,7 @@ export async function applyCvImportToProfile(input: CvImportParsedData): Promise
           company,
           period: item.period.trim(),
           description: item.description.trim(),
+          category: item.category ?? 'KERJA',
         },
       });
       expBucket.push({ company: companyKey, role: roleKey, period: periodKey });
@@ -468,6 +482,7 @@ export async function applyCvImportToProfile(input: CvImportParsedData): Promise
           techStack: item.techStack.trim(),
           description: item.description.trim(),
           url: item.url.trim(),
+          period: (item.period ?? '').trim(),
         },
       });
       projNames.add(key);
