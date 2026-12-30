@@ -3,8 +3,8 @@
 import { escapeHtml, renderMarkdownToAtsHtml } from './markdown.js';
 import type { PrintableOptions, RenderDocumentInput } from './types.js';
 
-// Liberation Serif disertakan sebagai padanan metrik Times New Roman yang umum tersedia di server Linux tempat Puppeteer berjalan.
-// Pengecualian terbatas: .jt-entry memakai display:flex hanya untuk satu baris h3 (judul kiri, periode kanan); urutan DOM tetap Judul lalu Periode agar ramah ATS.
+// Liberation Sans disertakan sebagai padanan metrik Arial yang umum tersedia di server Linux tempat Puppeteer berjalan.
+// Pengecualian terbatas: .jt-entry dan .jt-li-dated memakai display:flex hanya untuk satu baris (judul/teks kiri, periode/tanggal kanan); urutan DOM tetap berurutan agar ramah ATS.
 /** Stylesheet satu kolom tanpa grid/multi-kolom/float agar teks PDF tetap dapat diseleksi dan terbaca ATS. */
 export const DOCUMENT_TEMPLATE_CSS = `
 .jt-doc {
@@ -59,38 +59,40 @@ export const DOCUMENT_TEMPLATE_CSS = `
   color: #0F172A;
 }
 .jt-doc--cv {
-  font-family: "Times New Roman", "Liberation Serif", Times, serif;
-  font-size: 12pt;
-  line-height: 1.35;
+  font-family: Arial, "Liberation Sans", Helvetica, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.25;
   color: #000000;
 }
 .jt-doc--cv h1 {
-  font-size: 18pt;
+  font-size: 20pt;
   font-weight: 700;
+  text-transform: uppercase;
   text-align: center;
   color: #000000;
   margin: 0 0 4px 0;
 }
 .jt-doc--cv h1 + p {
   text-align: center;
-  font-size: 12pt;
+  font-size: 10pt;
   color: #000000;
   margin: 0 0 10px 0;
 }
 .jt-doc--cv h2 {
-  font-size: 12pt;
+  font-size: 11pt;
   font-weight: 700;
   text-transform: uppercase;
+  text-align: left;
   color: #000000;
-  border-bottom: 1px solid #CBD5E1;
+  border-bottom: 1px solid #1F3864;
   padding-bottom: 2px;
-  margin: 14px 0 6px 0;
+  margin: 12pt 0 4pt 0;
 }
 .jt-doc--cv h3 {
-  font-size: 12pt;
+  font-size: 10.5pt;
   font-weight: 700;
   color: #000000;
-  margin: 8px 0 2px 0;
+  margin: 6pt 0 2pt 0;
 }
 .jt-doc--cv .jt-entry {
   display: flex;
@@ -106,15 +108,43 @@ export const DOCUMENT_TEMPLATE_CSS = `
   font-weight: 400;
   white-space: nowrap;
 }
-.jt-doc--cv p,
-.jt-doc--cv ul {
+.jt-doc--cv p {
   color: #000000;
-  margin: 0 0 6px 0;
+  margin: 0 0 4pt 0;
+  text-align: justify;
 }
 /* Tailwind preflight menghapus list-style bawaan pada pratinjau UI, sedangkan PDF Puppeteer tidak memakai Tailwind; pastikan bullet tetap konsisten di keduanya. */
 .jt-doc--cv ul {
+  color: #000000;
+  margin: 0 0 4pt 0;
   list-style: disc;
-  padding-left: 1.5em;
+  padding-left: 0.6cm;
+}
+.jt-doc--cv li {
+  margin-bottom: 0;
+  text-align: justify;
+}
+.jt-doc--cv li.jt-li-dated {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+/* Karena display: flex menyembunyikan ::marker bawaan di Chromium, tampilkan bullet via ::before agar konsisten dengan item daftar lain. */
+.jt-doc--cv li.jt-li-dated::before {
+  content: "•";
+  position: absolute;
+  left: -0.42cm;
+}
+.jt-doc--cv .jt-li-text {
+  flex: 1;
+}
+.jt-doc--cv .jt-li-date {
+  font-style: italic;
+  font-weight: 400;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .jt-doc--cv strong {
   color: #000000;
@@ -122,7 +152,7 @@ export const DOCUMENT_TEMPLATE_CSS = `
 }
 .jt-doc--cv a {
   color: #000000;
-  text-decoration: underline;
+  text-decoration: none;
 }
 .jt-doc-email-meta {
   border-bottom: 1px solid #E2E8F0;
@@ -177,6 +207,7 @@ export function renderPrintableDocumentHtml(
 ): string {
   const title = escapeHtml(options.title ?? 'Dokumen JobTrack');
   const fontCss = options.extraFontCss ? `${options.extraFontCss}\n` : '';
+  const cvPageCss = input.kind === 'cv' ? '\n@page {\n  size: A4;\n  margin: 15mm 16mm;\n}' : '';
   const previewHtml = renderDocumentPreviewHtml(input);
 
   return `<!DOCTYPE html>
@@ -186,7 +217,7 @@ export function renderPrintableDocumentHtml(
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${title}</title>
 <style>
-${fontCss}${DOCUMENT_TEMPLATE_CSS}
+${fontCss}${DOCUMENT_TEMPLATE_CSS}${cvPageCss}
 </style>
 </head>
 <body>
