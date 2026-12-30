@@ -67,6 +67,7 @@ const experienceSchema = z.object({
   company: z.string().trim().min(1, 'Nama perusahaan wajib diisi.'),
   period: z.string().trim().min(1, 'Periode wajib diisi.'),
   description: z.string().trim().min(1, 'Deskripsi wajib diisi.'),
+  category: z.enum(['KERJA', 'ORGANISASI', 'PELATIHAN']).optional().default('KERJA'),
 });
 
 const projectSchema = z.object({
@@ -74,6 +75,7 @@ const projectSchema = z.object({
   techStack: z.string().trim().min(1, 'Tech stack wajib diisi.'),
   description: z.string().trim().min(1, 'Deskripsi proyek wajib diisi.'),
   url: z.string().trim().optional().default(''),
+  period: z.string().trim().optional().default(''),
 });
 
 const certificationSchema = z.object({
@@ -146,6 +148,7 @@ const applyCvSchema = z.object({
         company: z.string().trim().optional().default(''),
         period: z.string().trim().optional().default(''),
         description: z.string().trim().optional().default(''),
+        category: z.enum(['KERJA', 'ORGANISASI', 'PELATIHAN']).optional().default('KERJA'),
       })
     )
     .optional()
@@ -157,6 +160,7 @@ const applyCvSchema = z.object({
         techStack: z.string().trim().optional().default(''),
         description: z.string().trim().optional().default(''),
         url: z.string().trim().optional().default(''),
+        period: z.string().trim().optional().default(''),
       })
     )
     .optional()

@@ -44,7 +44,15 @@ export function renderMarkdownToAtsHtml(markdown: string): string {
 
   function flushList() {
     if (listItems.length > 0) {
-      blocks.push(`<ul>${listItems.map((item) => `<li>${item}</li>`).join('')}</ul>`);
+      blocks.push(
+        `<ul>${listItems
+          .map((item) =>
+            item.startsWith('__DATED__')
+              ? `<li class="jt-li-dated">${item.slice(9)}</li>`
+              : `<li>${item}</li>`
+          )
+          .join('')}</ul>`
+      );
       listItems = [];
     }
   }
@@ -108,7 +116,24 @@ export function renderMarkdownToAtsHtml(markdown: string): string {
     const listMatch = /^[-*]\s+(.+)$/.exec(trimmed);
     if (listMatch) {
       flushParagraph();
-      listItems.push(renderInline(escapeHtml(listMatch[1])));
+      const rawItem = listMatch[1];
+      const sepIndex = rawItem.indexOf(' ||');
+      // Konvensi bullet bertanggal (pl19): "- Teks || Tanggal" dirender satu baris kiri-kanan (tanggal miring di kanan).
+      if (sepIndex !== -1) {
+        const textRaw = rawItem.slice(0, sepIndex).trim();
+        const dateRaw = rawItem.slice(sepIndex + 3).trim();
+        const textHtml = renderInline(escapeHtml(textRaw));
+        if (!dateRaw) {
+          listItems.push(textHtml);
+          continue;
+        }
+        const dateHtml = renderInline(escapeHtml(dateRaw));
+        listItems.push(
+          `__DATED__<span class="jt-li-text">${textHtml}</span><span class="jt-li-date">${dateHtml}</span>`
+        );
+        continue;
+      }
+      listItems.push(renderInline(escapeHtml(rawItem)));
       continue;
     }
 

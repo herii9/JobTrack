@@ -121,10 +121,14 @@ describe('ProfilePage', () => {
     expect(parseSpy).toHaveBeenCalledTimes(1);
     expect(parseSpy.mock.calls[0][0].redactedText).toContain('Baris disunting');
 
-    // Langkah 3: tahun pendidikan 0 harus tampil kosong (bukan "0"), dan bagian Sertifikasi tampil.
+    // Langkah 3: tahun pendidikan 0 harus tampil kosong (bukan "0"), bagian Sertifikasi, kategori pengalaman & periode proyek tampil.
     expect(await screen.findByLabelText('Pendidikan 1 Tahun Masuk')).toHaveValue(null);
     expect(screen.getByLabelText('Pendidikan 1 Tahun Lulus')).toHaveValue(null);
     expect(screen.getByLabelText('Sertifikasi 1 Nama')).toHaveValue('BNSP Junior Web Developer');
+    expect(screen.getByLabelText('Pengalaman 1 Kategori')).toHaveValue('KERJA');
+    expect(screen.getByLabelText('Proyek 1 Periode')).toHaveValue('');
+    await user.selectOptions(screen.getByLabelText('Pengalaman 1 Kategori'), 'PELATIHAN');
+    await user.type(screen.getByLabelText('Proyek 1 Periode'), '2025');
 
     await user.click(screen.getByRole('button', { name: 'Simpan ke Profil' }));
     expect(applySpy).toHaveBeenCalledTimes(1);
@@ -206,5 +210,57 @@ describe('ProfilePage', () => {
 
     previewSpy.mockRestore();
     parseSpy.mockRestore();
+  });
+
+  it('menambah pengalaman kategori Organisasi, mengubah ke Pelatihan, serta menambah proyek dengan dan tanpa periode', async () => {
+    const user = userEvent.setup();
+    renderProfilePage();
+
+    await screen.findByRole('heading', { name: 'Dimas Pratama' });
+
+    // Pengalaman kategori Organisasi -> ubah ke Pelatihan
+    await user.click(screen.getByRole('button', { name: 'Tambah Pengalaman' }));
+    await user.type(screen.getByLabelText('Peran'), 'Staf Kominfo');
+    await user.type(screen.getByLabelText('Perusahaan'), 'HIMATRO');
+    await user.type(screen.getByLabelText('Periode'), 'Apr 2024 – Nov 2024');
+    await user.selectOptions(screen.getByLabelText('Kategori Pengalaman'), 'ORGANISASI');
+    await user.type(screen.getByLabelText('Deskripsi Pengalaman'), 'Mengelola informasi akademik.');
+    await user.click(screen.getByRole('button', { name: 'Simpan Pengalaman' }));
+
+    const expRow = (await screen.findByText(/Staf Kominfo · HIMATRO/)).closest(
+      '[data-testid^="experience-item-"]'
+    ) as HTMLElement;
+    expect(within(expRow).getByText('Organisasi')).toBeInTheDocument();
+
+    await user.click(within(expRow).getByRole('button', { name: 'Edit' }));
+    await user.selectOptions(screen.getByLabelText('Kategori Pengalaman'), 'PELATIHAN');
+    await user.click(screen.getByRole('button', { name: 'Simpan Pengalaman' }));
+    expect(await within(expRow).findByText('Pelatihan')).toBeInTheDocument();
+
+    // Proyek dengan periode terisi
+    await user.click(screen.getByRole('button', { name: 'Tambah Proyek' }));
+    await user.type(screen.getByLabelText('Nama Proyek'), 'SPK ISPO');
+    await user.type(screen.getByLabelText('Periode Proyek'), 'Agu 2025 – Jun 2026');
+    await user.type(screen.getByLabelText('Tech Stack'), 'Laravel, PHP, MySQL');
+    await user.type(screen.getByLabelText('Deskripsi Proyek'), 'Sistem pendukung keputusan.');
+    await user.click(screen.getByRole('button', { name: 'Simpan Proyek' }));
+
+    const projRow = (await screen.findByText('SPK ISPO')).closest(
+      '[data-testid^="project-item-"]'
+    ) as HTMLElement;
+    expect(within(projRow).getByText('Agu 2025 – Jun 2026 · Laravel, PHP, MySQL')).toBeInTheDocument();
+
+    // Proyek tanpa periode tidak menampilkan pemisah menggantung
+    await user.click(screen.getByRole('button', { name: 'Tambah Proyek' }));
+    await user.type(screen.getByLabelText('Nama Proyek'), 'Proyek Polos');
+    await user.type(screen.getByLabelText('Tech Stack'), 'TypeScript');
+    await user.type(screen.getByLabelText('Deskripsi Proyek'), 'Tanpa periode.');
+    await user.click(screen.getByRole('button', { name: 'Simpan Proyek' }));
+
+    const projPlainRow = (await screen.findByText('Proyek Polos')).closest(
+      '[data-testid^="project-item-"]'
+    ) as HTMLElement;
+    expect(within(projPlainRow).getByText('TypeScript')).toBeInTheDocument();
+    expect(within(projPlainRow).queryByText(/· TypeScript/)).not.toBeInTheDocument();
   });
 });

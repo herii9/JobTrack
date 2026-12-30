@@ -21,6 +21,12 @@ enum DocumentLanguage {
   EN
 }
 
+enum ExperienceCategory {
+  KERJA
+  ORGANISASI
+  PELATIHAN
+}
+
 enum WorkType {
   ONSITE
   HYBRID
@@ -115,12 +121,13 @@ model Skill {
 }
 
 model Experience {
-  id          Int    @id @default(autoincrement())
+  id          Int                @id @default(autoincrement())
   profileId   Int
   role        String
   company     String
   period      String
-  description String @db.Text
+  description String             @db.Text
+  category    ExperienceCategory @default(KERJA)
 
   profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
 }
@@ -132,6 +139,7 @@ model Project {
   techStack   String
   description String @db.Text
   url         String @default("")
+  period      String @default("")
 
   profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
 }

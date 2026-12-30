@@ -69,8 +69,10 @@ describe('identityRedaction', () => {
       map
     );
     expect(restored).toContain('# Raka Mahendra');
-    expect(restored).toContain('raka.mahendra@contoh.id | 081299887766 | Bandung, Jawa Barat');
-    expect(restored).toContain('https://linkedin.com/in/rakamahendra');
+    expect(restored).toContain(
+      '081299887766 | raka.mahendra@contoh.id | Bandung, Jawa Barat | linkedin.com/in/rakamahendra | github.com/rakamahendra | rakamahendra.dev'
+    );
+    expect(restored).not.toContain('https://linkedin.com/in/rakamahendra');
     expect(restored).not.toContain('{{');
     expect(restored).not.toContain('}}');
     expect(restored).not.toContain('ASDF');

@@ -127,16 +127,37 @@ describe('@jobtrack/document-renderer', () => {
     expect(html).toContain('<p>Paragraf a || b</p>');
   });
 
-  it('memuat spesifikasi CSS CV ATS (serif, 18pt, uppercase, A4) tanpa multi-kolom', () => {
-    expect(DOCUMENT_TEMPLATE_CSS).toContain('Times New Roman');
-    expect(DOCUMENT_TEMPLATE_CSS).toContain('Liberation Serif');
-    expect(DOCUMENT_TEMPLATE_CSS).toContain('18pt');
+  it('memuat spesifikasi CSS CV Arial (10.5pt, h1 20pt uppercase, h2 11pt border #1F3864, bullet 0.6cm) tanpa multi-kolom dan tanpa mengubah Cover Letter', () => {
+    expect(DOCUMENT_TEMPLATE_CSS).toContain('Arial');
+    expect(DOCUMENT_TEMPLATE_CSS).toContain('Liberation Sans');
+    expect(DOCUMENT_TEMPLATE_CSS).toContain('20pt');
+    expect(DOCUMENT_TEMPLATE_CSS).toContain('11pt');
+    expect(DOCUMENT_TEMPLATE_CSS).toContain('10.5pt');
+    expect(DOCUMENT_TEMPLATE_CSS).toContain('#1F3864');
+    expect(DOCUMENT_TEMPLATE_CSS).toContain('0.6cm');
+    expect(DOCUMENT_TEMPLATE_CSS).toContain('text-align: justify');
     expect(DOCUMENT_TEMPLATE_CSS).toContain('uppercase');
     expect(DOCUMENT_TEMPLATE_CSS).toContain('size: A4');
-    expect(DOCUMENT_TEMPLATE_CSS).toContain('margin: 15mm 20mm');
     expect(DOCUMENT_TEMPLATE_CSS).not.toMatch(/grid-template-columns/i);
     expect(DOCUMENT_TEMPLATE_CSS).not.toMatch(/column-count/i);
     expect(DOCUMENT_TEMPLATE_CSS).not.toMatch(/float\s*:/i);
+
+    // Gaya Cover Letter / dasar (.jt-doc) dan margin cetak Cover Letter tidak berubah.
+    expect(DOCUMENT_TEMPLATE_CSS).toContain("font-family: 'Inter', sans-serif;");
+    expect(DOCUMENT_TEMPLATE_CSS).toContain('margin: 15mm 20mm;');
+
+    const printableCv = renderPrintableDocumentHtml({
+      kind: 'cv',
+      markdown: '# NAMA\nKontak',
+    });
+    expect(printableCv).toContain('margin: 15mm 16mm;');
+
+    const printableCl = renderPrintableDocumentHtml({
+      kind: 'cover_letter',
+      markdown: 'Yth. Tim Rekrutmen,',
+    });
+    expect(printableCl).not.toContain('margin: 15mm 16mm;');
+    expect(printableCl).toContain('margin: 15mm 20mm;');
   });
 
   it('keluaran pratinjau CV tidak mengandung table, img, atau svg', () => {
@@ -202,5 +223,40 @@ describe('@jobtrack/document-renderer', () => {
     expect(html).toContain('<h3>Bangkit Academy ML</h3>');
     expect(html).not.toContain('||');
     expect(html).not.toContain('jt-entry-period');
+  });
+
+  it('merender bullet bertanggal (- Teks || Tanggal) sebagai li.jt-li-dated dan mengabaikan || kosong', () => {
+    const md = [
+      '- Sertifikasi BNSP Junior Web Developer || Mei 2026',
+      '- Teks tanpa pemisah',
+      '- Teks ||',
+      '- **Web:** PHP, Laravel',
+    ].join('\n');
+
+    const html = renderMarkdownToAtsHtml(md);
+
+    expect(html).toContain(
+      '<li class="jt-li-dated"><span class="jt-li-text">Sertifikasi BNSP Junior Web Developer</span><span class="jt-li-date">Mei 2026</span></li>'
+    );
+    expect(html).toContain('<li>Teks tanpa pemisah</li>');
+    expect(html).toContain('<li>Teks</li>');
+    expect(html).toContain('<li><strong>Web:</strong> PHP, Laravel</li>');
+    expect(html).not.toContain('||');
+  });
+
+  it('merender baris miring dan tebal inline dengan escape HTML yang aman', () => {
+    const md = [
+      '*Dinas Komunikasi dan Informatika*',
+      '*Agu 2025 – Jun 2026* | Laravel, PHP, MySQL',
+      '- **Web:** <script>alert(1)</script> || *Mei 2026*',
+    ].join('\n');
+
+    const html = renderMarkdownToAtsHtml(md);
+
+    expect(html).toContain('<em>Dinas Komunikasi dan Informatika</em>');
+    expect(html).toContain('<em>Agu 2025 – Jun 2026</em> | Laravel, PHP, MySQL');
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(html).toContain('<span class="jt-li-date"><em>Mei 2026</em></span>');
   });
 });

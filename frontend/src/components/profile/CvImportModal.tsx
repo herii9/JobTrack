@@ -8,6 +8,7 @@ import {
   type CvDetectedIdentity,
   type CvImportApplyResponse,
   type CvImportParsedData,
+  type ExperienceCategory,
   type SkillLevel,
 } from '../../types/jobtrack';
 import { Banner } from '../ui/Banner';
@@ -495,20 +496,45 @@ export function CvImportModal({ open, onClose, onApplied }: CvImportModalProps) 
                         className={INPUT_CLASS}
                       />
                     </div>
-                    <div className="flex justify-end">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 items-center">
+                      <select
+                        aria-label={`Pengalaman ${idx + 1} Kategori`}
+                        value={exp.category ?? 'KERJA'}
+                        onChange={(e) =>
                           setParsed((p) =>
                             p
-                              ? { ...p, experiences: p.experiences.filter((_, i) => i !== idx) }
+                              ? {
+                                  ...p,
+                                  experiences: p.experiences.map((item, i) =>
+                                    i === idx
+                                      ? { ...item, category: e.target.value as ExperienceCategory }
+                                      : item
+                                  ),
+                                }
                               : p
                           )
                         }
+                        className={INPUT_CLASS}
                       >
-                        Hapus
-                      </Button>
+                        <option value="KERJA">Pekerjaan / Magang</option>
+                        <option value="ORGANISASI">Organisasi</option>
+                        <option value="PELATIHAN">Pelatihan</option>
+                      </select>
+                      <div className="flex justify-end">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            setParsed((p) =>
+                              p
+                                ? { ...p, experiences: p.experiences.filter((_, i) => i !== idx) }
+                                : p
+                            )
+                          }
+                        >
+                          Hapus
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -524,7 +550,7 @@ export function CvImportModal({ open, onClose, onApplied }: CvImportModalProps) 
                     key={idx}
                     className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2"
                   >
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                       <input
                         aria-label={`Proyek ${idx + 1} Nama`}
                         placeholder="Nama proyek"
@@ -536,6 +562,24 @@ export function CvImportModal({ open, onClose, onApplied }: CvImportModalProps) 
                                   ...p,
                                   projects: p.projects.map((item, i) =>
                                     i === idx ? { ...item, name: e.target.value } : item
+                                  ),
+                                }
+                              : p
+                          )
+                        }
+                        className={INPUT_CLASS}
+                      />
+                      <input
+                        aria-label={`Proyek ${idx + 1} Periode`}
+                        placeholder="Periode (opsional)"
+                        value={proj.period ?? ''}
+                        onChange={(e) =>
+                          setParsed((p) =>
+                            p
+                              ? {
+                                  ...p,
+                                  projects: p.projects.map((item, i) =>
+                                    i === idx ? { ...item, period: e.target.value } : item
                                   ),
                                 }
                               : p

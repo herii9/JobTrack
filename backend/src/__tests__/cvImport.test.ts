@@ -234,6 +234,21 @@ describe('API Impor CV (/api/profile/import-cv)', () => {
           company: 'PT Inovasi Digital',
           period: 'Feb 2024 - Jul 2024',
           description: 'Membangun dashboard operasional.',
+          category: 'KERJA',
+        },
+        {
+          role: 'Staf Kominfo',
+          company: 'HIMATRO',
+          period: 'Apr 2024 - Nov 2024',
+          description: 'Mengelola informasi akademik.',
+          category: 'ORGANISASI',
+        },
+        {
+          role: 'Bangkit Academy 2024',
+          company: 'Google',
+          period: 'Sep - Des 2024',
+          description: 'Belajar Kotlin.',
+          category: 'PELATIHAN',
         },
       ],
       projects: [
@@ -242,6 +257,7 @@ describe('API Impor CV (/api/profile/import-cv)', () => {
           techStack: 'React, Express, MySQL',
           description: 'Aplikasi antrean pasien.',
           url: '',
+          period: 'Agu 2024 - Des 2024',
         },
       ],
       certifications: [
@@ -299,6 +315,13 @@ describe('API Impor CV (/api/profile/import-cv)', () => {
     expect(callArg.systemPrompt).toContain('MENENGAH');
     expect(callArg.systemPrompt.toLowerCase()).toContain('jangan menebak');
     expect(callArg.systemPrompt).toContain('certifications');
+    expect(callArg.systemPrompt).toContain('ORGANISASI');
+    expect(callArg.systemPrompt).toContain('PELATIHAN');
+    expect(callArg.systemPrompt).toContain('period');
+
+    expect(parseRes.body.experiences[1].category).toBe('ORGANISASI');
+    expect(parseRes.body.experiences[2].category).toBe('PELATIHAN');
+    expect(parseRes.body.projects[0].period).toBe('Agu 2024 - Des 2024');
 
     // Respons sudah diisi ulang lokal dan bebas kurung kurawal ganda / penanda tak dikenal.
     expect(parseRes.body.identity.fullName).toBe('Nadia Kusuma');
@@ -440,17 +463,31 @@ describe('API Impor CV (/api/profile/import-cv)', () => {
             company: 'PT ARKADIA SOFTWARE',
             period: 'Feb 2024 - Jul 2024',
             description: 'Duplikat',
+            category: 'KERJA',
           },
           {
             role: 'Backend Intern',
             company: 'PT Nusantara Cloud',
             period: 'Agu 2024 - Des 2024',
             description: 'Membangun REST API Express.',
+            category: 'ORGANISASI',
           },
         ],
         projects: [
-          { name: '  sipantau ', techStack: 'React', description: 'Duplikat', url: '' },
-          { name: 'JobTrack', techStack: 'React, Express, MySQL', description: 'Pelacak lamaran.', url: '' },
+          {
+            name: '  sipantau ',
+            techStack: 'React',
+            description: 'Duplikat',
+            url: '',
+            period: '2024',
+          },
+          {
+            name: 'JobTrack',
+            techStack: 'React, Express, MySQL',
+            description: 'Pelacak lamaran.',
+            url: '',
+            period: 'Agu 2025 - Jun 2026',
+          },
         ],
         skills: [
           { name: 'react', level: 'MENENGAH' },
@@ -488,6 +525,14 @@ describe('API Impor CV (/api/profile/import-cv)', () => {
       certifications: 1,
     });
     expect(applyRes.body.profile.certifications).toHaveLength(2);
+    expect(
+      applyRes.body.profile.experiences.find(
+        (e: { company: string }) => e.company === 'PT Nusantara Cloud'
+      )?.category
+    ).toBe('ORGANISASI');
+    expect(
+      applyRes.body.profile.projects.find((p: { name: string }) => p.name === 'JobTrack')?.period
+    ).toBe('Agu 2025 - Jun 2026');
   });
 
   it('menerima field opsional kosong dan array kosong pada /apply tanpa VALIDATION_ERROR', async () => {

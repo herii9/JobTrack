@@ -6,6 +6,7 @@ import type {
   CertificationItem,
   EducationInput,
   EducationItem,
+  ExperienceCategory,
   ExperienceInput,
   ExperienceItem,
   ProjectInput,
@@ -46,6 +47,15 @@ const SKILL_LEVEL_LABELS: Record<SkillLevel, { label: string; className: string 
   DASAR: { label: 'Dasar', className: 'bg-slate-100 text-slate-700' },
   MENENGAH: { label: 'Menengah', className: 'bg-sky-50 text-sky-800' },
   MAHIR: { label: 'Mahir', className: 'bg-emerald-50 text-emerald-800' },
+};
+
+const EXPERIENCE_CATEGORY_LABELS: Record<
+  ExperienceCategory,
+  { label: string; className: string }
+> = {
+  KERJA: { label: 'Pekerjaan / Magang', className: 'bg-slate-100 text-slate-700' },
+  ORGANISASI: { label: 'Organisasi', className: 'bg-violet-50 text-violet-800' },
+  PELATIHAN: { label: 'Pelatihan', className: 'bg-amber-50 text-amber-800' },
 };
 
 /** Tombol hapus 2 langkah inline untuk menggantikan window.confirm() sesuai panduan design.md. */
@@ -124,6 +134,7 @@ export function ProfileSections({
     company: '',
     period: '',
     description: '',
+    category: 'KERJA',
   });
 
   // State form Proyek
@@ -133,6 +144,7 @@ export function ProfileSections({
     techStack: '',
     description: '',
     url: '',
+    period: '',
   });
 
   // State form Sertifikasi
@@ -448,7 +460,7 @@ export function ProfileSections({
             size="sm"
             iconClass="fa-solid fa-plus"
             onClick={() => {
-              setExpForm({ role: '', company: '', period: '', description: '' });
+              setExpForm({ role: '', company: '', period: '', description: '', category: 'KERJA' });
               setExpMode('new');
             }}
           >
@@ -458,7 +470,7 @@ export function ProfileSections({
 
         {expMode !== 'closed' ? (
           <div className="mt-4 p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
               <input
                 aria-label="Peran"
                 type="text"
@@ -472,7 +484,7 @@ export function ProfileSections({
                 type="text"
                 value={expForm.company}
                 onChange={(e) => setExpForm((p) => ({ ...p, company: e.target.value }))}
-                placeholder="Nama perusahaan"
+                placeholder="Nama perusahaan / instansi"
                 className={INPUT_CLASS}
               />
               <input
@@ -483,6 +495,18 @@ export function ProfileSections({
                 placeholder="Contoh: Jun–Des 2024"
                 className={INPUT_CLASS}
               />
+              <select
+                aria-label="Kategori Pengalaman"
+                value={expForm.category}
+                onChange={(e) =>
+                  setExpForm((p) => ({ ...p, category: e.target.value as ExperienceCategory }))
+                }
+                className={INPUT_CLASS}
+              >
+                <option value="KERJA">Pekerjaan / Magang</option>
+                <option value="ORGANISASI">Organisasi</option>
+                <option value="PELATIHAN">Pelatihan</option>
+              </select>
             </div>
             <textarea
               aria-label="Deskripsi Pengalaman"
@@ -506,40 +530,56 @@ export function ProfileSections({
           {experiences.length === 0 ? (
             <p className="text-sm text-slate-500 py-2">Belum ada pengalaman atau magang.</p>
           ) : (
-            experiences.map((item) => (
-              <div
-                key={item.id}
-                className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2"
-              >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-900">
-                    {item.role} · {item.company}
-                  </p>
-                  <p className="text-xs text-slate-500 mt-0.5">{item.period}</p>
-                  <p className="text-sm text-slate-700 mt-1.5 max-w-prose">
-                    {item.description}
-                  </p>
+            experiences.map((item) => {
+              const categoryMeta =
+                EXPERIENCE_CATEGORY_LABELS[item.category ?? 'KERJA'] ??
+                EXPERIENCE_CATEGORY_LABELS.KERJA;
+              return (
+                <div
+                  key={item.id}
+                  data-testid={`experience-item-${item.id}`}
+                  className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold text-slate-900">
+                        {item.role} · {item.company}
+                      </p>
+                      <span
+                        className={`inline-flex items-center h-5 px-2 rounded-md text-xs font-medium shrink-0 ${categoryMeta.className}`}
+                      >
+                        {categoryMeta.label}
+                      </span>
+                    </div>
+                    {item.period ? (
+                      <p className="text-xs text-slate-500 mt-0.5">{item.period}</p>
+                    ) : null}
+                    <p className="text-sm text-slate-700 mt-1.5 max-w-prose">
+                      {item.description}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setExpForm({
+                          role: item.role,
+                          company: item.company,
+                          period: item.period,
+                          description: item.description,
+                          category: item.category ?? 'KERJA',
+                        });
+                        setExpMode(item.id);
+                      }}
+                    >
+                      Edit
+                    </Button>
+                    <InlineDeleteButton onConfirm={() => onDeleteExperience(item.id)} />
+                  </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setExpForm({
-                        role: item.role,
-                        company: item.company,
-                        period: item.period,
-                        description: item.description,
-                      });
-                      setExpMode(item.id);
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <InlineDeleteButton onConfirm={() => onDeleteExperience(item.id)} />
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </section>
@@ -556,7 +596,7 @@ export function ProfileSections({
             size="sm"
             iconClass="fa-solid fa-plus"
             onClick={() => {
-              setProjForm({ name: '', techStack: '', description: '', url: '' });
+              setProjForm({ name: '', techStack: '', description: '', url: '', period: '' });
               setProjMode('new');
             }}
           >
@@ -566,13 +606,21 @@ export function ProfileSections({
 
         {projMode !== 'closed' ? (
           <div className="mt-4 p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <input
                 aria-label="Nama Proyek"
                 type="text"
                 value={projForm.name}
                 onChange={(e) => setProjForm((p) => ({ ...p, name: e.target.value }))}
                 placeholder="Nama proyek"
+                className={INPUT_CLASS}
+              />
+              <input
+                aria-label="Periode Proyek"
+                type="text"
+                value={projForm.period}
+                onChange={(e) => setProjForm((p) => ({ ...p, period: e.target.value }))}
+                placeholder="Periode (opsional, contoh: Agu 2025 – Jun 2026)"
                 className={INPUT_CLASS}
               />
               <input
@@ -614,54 +662,59 @@ export function ProfileSections({
           {projects.length === 0 ? (
             <p className="text-sm text-slate-500 py-2">Belum ada proyek ditambahkan.</p>
           ) : (
-            projects.map((item) => (
-              <div
-                key={item.id}
-                className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2"
-              >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-900">{item.name}</p>
-                  {item.techStack ? (
-                    <p className="text-xs text-slate-500 mt-0.5">{item.techStack}</p>
-                  ) : null}
-                  <p className="text-sm text-slate-700 mt-1.5 max-w-prose">
-                    {item.description}
-                  </p>
-                  {item.url ? (
-                    <a
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs text-brand hover:underline inline-flex items-center gap-1 mt-1"
+            projects.map((item) => {
+              const metaParts = [item.period?.trim() ?? '', item.techStack.trim()].filter(Boolean);
+              return (
+                <div
+                  key={item.id}
+                  data-testid={`project-item-${item.id}`}
+                  className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900">{item.name}</p>
+                    {metaParts.length > 0 ? (
+                      <p className="text-xs text-slate-500 mt-0.5">{metaParts.join(' · ')}</p>
+                    ) : null}
+                    <p className="text-sm text-slate-700 mt-1.5 max-w-prose">
+                      {item.description}
+                    </p>
+                    {item.url ? (
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs text-brand hover:underline inline-flex items-center gap-1 mt-1"
+                      >
+                        {item.url}
+                        <i
+                          className="fa-solid fa-arrow-up-right-from-square text-[10px]"
+                          aria-hidden="true"
+                        />
+                      </a>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setProjForm({
+                          name: item.name,
+                          techStack: item.techStack,
+                          description: item.description,
+                          url: item.url,
+                          period: item.period ?? '',
+                        });
+                        setProjMode(item.id);
+                      }}
                     >
-                      {item.url}
-                      <i
-                        className="fa-solid fa-arrow-up-right-from-square text-[10px]"
-                        aria-hidden="true"
-                      />
-                    </a>
-                  ) : null}
+                      Edit
+                    </Button>
+                    <InlineDeleteButton onConfirm={() => onDeleteProject(item.id)} />
+                  </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setProjForm({
-                        name: item.name,
-                        techStack: item.techStack,
-                        description: item.description,
-                        url: item.url,
-                      });
-                      setProjMode(item.id);
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <InlineDeleteButton onConfirm={() => onDeleteProject(item.id)} />
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </section>

@@ -25,8 +25,20 @@ export interface RedactableProfile extends ProfileIdentitySource {
     gpa: string;
   }>;
   skills?: Array<{ name: string; level: string }>;
-  experiences?: Array<{ role: string; company: string; period: string; description: string }>;
-  projects?: Array<{ name: string; techStack: string; description: string; url: string }>;
+  experiences?: Array<{
+    role: string;
+    company: string;
+    period: string;
+    description: string;
+    category?: string;
+  }>;
+  projects?: Array<{
+    name: string;
+    techStack: string;
+    description: string;
+    url: string;
+    period?: string;
+  }>;
   certifications?: Array<{ name: string; issuer: string; issuedAt: string }>;
 }
 
@@ -48,6 +60,15 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** Menghapus protokol dan www. dari URL agar baris kontak CV tampil ringkas tanpa teks biru/protokol (pl19). */
+export function stripUrlProtocol(url: string): string {
+  return url
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '')
+    .replace(/\/+$/, '');
+}
+
 /** Menyusun peta penanda identitas dan satu baris kontak CV dari record Profile. */
 export function buildIdentityMap(profile: ProfileIdentitySource): IdentityRedactionMap {
   const fullName = profile.fullName.trim();
@@ -58,9 +79,11 @@ export function buildIdentityMap(profile: ProfileIdentitySource): IdentityRedact
   const githubUrl = profile.githubUrl.trim();
   const portfolioUrl = profile.portfolioUrl.trim();
 
-  const links = [linkedinUrl, githubUrl, portfolioUrl].filter(Boolean);
-  const linksLine = links.join(' | ');
-  const contactParts = [email, phone, location, ...links].filter(Boolean);
+  const rawLinks = [linkedinUrl, githubUrl, portfolioUrl].filter(Boolean);
+  const displayLinks = rawLinks.map(stripUrlProtocol).filter(Boolean);
+  const linksLine = displayLinks.join(' | ');
+  // Urutan baris kontak CV acuan (pl19): telepon | email | lokasi | tautan tanpa protokol.
+  const contactParts = [phone, email, location, ...displayLinks].filter(Boolean);
   const contactLine = contactParts.join(' | ');
 
   const rawEntries: Array<{ token: string; value: string }> = [
@@ -71,6 +94,8 @@ export function buildIdentityMap(profile: ProfileIdentitySource): IdentityRedact
     { token: '{{TAUTAN}}', value: linkedinUrl },
     { token: '{{TAUTAN}}', value: githubUrl },
     { token: '{{TAUTAN}}', value: portfolioUrl },
+    // Lindungi juga versi URL tanpa protokol agar tidak lolos saat redaksi atau assertNoIdentityLeak.
+    ...displayLinks.map((value) => ({ token: '{{TAUTAN}}', value })),
   ].filter((entry) => entry.value.length > 0);
 
   // Urutkan dari nilai terpanjang agar substring pendek tidak memotong URL atau nama lengkap lebih dulu.
@@ -125,12 +150,14 @@ export function redactProfileForAi(profile: RedactableProfile, map: IdentityReda
       company: exp.company,
       period: exp.period,
       description: redactText(exp.description, map),
+      category: exp.category ?? 'KERJA',
     })),
     projects: (profile.projects ?? []).map((proj) => ({
       name: proj.name,
       techStack: proj.techStack,
       description: redactText(proj.description, map),
       url: proj.url.trim() ? '{{TAUTAN}}' : '',
+      period: redactText(proj.period ?? '', map),
     })),
     certifications: (profile.certifications ?? []).map((cert) => ({
       name: redactText(cert.name, map),

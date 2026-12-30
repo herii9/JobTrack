@@ -16,11 +16,115 @@ import { ensureProfile } from './profileService.js';
 import { ensureSettings } from './settingsService.js';
 
 const generatedDocumentSchema = z.object({
-  cvMarkdown: z.string().min(1),
+  cvSummary: z.string().optional().default(''),
+  technicalSkillGroups: z
+    .array(
+      z.object({
+        category: z.string(),
+        skills: z.array(z.string()),
+      })
+    )
+    .optional()
+    .default([]),
+  experienceBullets: z
+    .array(
+      z.object({
+        experienceId: z.coerce.number().int(),
+        bullets: z.array(z.string()),
+      })
+    )
+    .optional()
+    .default([]),
+  projectBullets: z
+    .array(
+      z.object({
+        projectId: z.coerce.number().int(),
+        bullets: z.array(z.string()),
+      })
+    )
+    .optional()
+    .default([]),
   coverLetterMarkdown: z.string().min(1),
   emailSubject: z.string().optional().default(''),
   emailBody: z.string().optional().default(''),
 });
+
+const CV_HEADINGS = {
+  ID: {
+    summary: 'RINGKASAN PROFIL',
+    skills: 'KEAHLIAN TEKNIS',
+    experience: 'PENGALAMAN',
+    projects: 'PROYEK',
+    education: 'PENDIDIKAN',
+    trainingAndCert: 'PELATIHAN DAN SERTIFIKASI',
+    organizations: 'ORGANISASI',
+    languages: 'BAHASA',
+    othersGroup: 'Lainnya',
+    defaultGroup: 'Keahlian',
+    gpaLabel: 'IPK',
+    gpaFrom: 'dari 4.00',
+  },
+  EN: {
+    summary: 'PROFESSIONAL SUMMARY',
+    skills: 'TECHNICAL SKILLS',
+    experience: 'EXPERIENCE',
+    projects: 'PROJECTS',
+    education: 'EDUCATION',
+    trainingAndCert: 'TRAINING AND CERTIFICATIONS',
+    organizations: 'ORGANIZATIONS',
+    languages: 'LANGUAGES',
+    othersGroup: 'Others',
+    defaultGroup: 'Skills',
+    gpaLabel: 'GPA',
+    gpaFrom: 'of 4.00',
+  },
+} as const;
+
+const SKILL_LEVEL_DISPLAY: Record<'ID' | 'EN', Record<'DASAR' | 'MENENGAH' | 'MAHIR', string>> = {
+  ID: { DASAR: 'Dasar', MENENGAH: 'Menengah', MAHIR: 'Mahir' },
+  EN: { DASAR: 'Basic', MENENGAH: 'Intermediate', MAHIR: 'Advanced' },
+};
+
+const KNOWN_LANGUAGES = new Set([
+  'indonesia',
+  'bahasa indonesia',
+  'inggris',
+  'english',
+  'arab',
+  'arabic',
+  'mandarin',
+  'chinese',
+  'jepang',
+  'japanese',
+  'jerman',
+  'german',
+  'prancis',
+  'french',
+  'melayu',
+  'malay',
+  'korea',
+  'korean',
+  'spanyol',
+  'spanish',
+  'belanda',
+  'dutch',
+  'jawa',
+  'sunda',
+]);
+
+function isLanguageSkill(name: string): boolean {
+  return KNOWN_LANGUAGES.has(name.trim().toLowerCase().replace(/\s+/g, ' '));
+}
+
+function splitDescriptionToBullets(description: string): string[] {
+  const cleaned = description.replace(/\r\n/g, '\n').trim();
+  if (!cleaned) return [];
+  const lines = cleaned
+    .split('\n')
+    .map((line) => line.replace(/^[-*•]\s*/, '').trim())
+    .filter(Boolean);
+  return lines.length > 0 ? lines : [cleaned];
+}
 
 export interface SaveDocumentPayload {
   cvMarkdown: string;
@@ -145,20 +249,21 @@ export async function generateJobDocument(jobId: number) {
 
   const isEmail = job.applyMethod === 'EMAIL';
 
-  const certHeading = settings.documentLanguage === 'EN' ? '## CERTIFICATIONS' : '## SERTIFIKASI';
-  const hasCerts = profile.certifications.length > 0;
+  // Pisahkan skill bahasa dari skill teknis agar AI hanya mengelompokkan skill teknis.
+  const languageSkills = profile.skills.filter((skill) => isLanguageSkill(skill.name));
+  const techSkills = profile.skills.filter((skill) => !isLanguageSkill(skill.name));
+  const missingSkillsLower = new Set(missingSkills.map((s) => s.trim().toLowerCase()));
+  const workExperiences = profile.experiences.filter((exp) => exp.category === 'KERJA');
 
   const systemPrompt = [
-    'Anda adalah penyusun CV ATS satu kolom, Cover Letter, dan draft email lamaran yang jujur.',
-    'Gunakan HANYA fakta dari profil master (0 skill, pengalaman, atau sertifikasi karangan).',
-    'DILARANG menambahkan skill dari daftar forbiddenMissingSkills ke CV.',
+    'Anda adalah penyusun konten CV ATS, Cover Letter, dan draft email lamaran yang jujur.',
+    'Bagian faktual CV (identitas, pendidikan, pelatihan/sertifikasi, organisasi, bahasa, judul/periode/organisasi/teknologi entri) akan dirakit lokal secara deterministik oleh sistem.',
+    'Tugas Anda untuk CV HANYA mengisi: cvSummary (ringkasan profil 2–4 kalimat), technicalSkillGroups (kelompokkan HANYA technicalSkills milik kandidat ke kategori relevan seperti Web, Mobile, Tools), experienceBullets (poin bullet untuk workExperiences berdasarkan experienceId), dan projectBullets (poin bullet untuk projects berdasarkan projectId).',
+    'Gunakan HANYA fakta dari profil master dan approvedSuggestions (0 skill, pengalaman, atau sertifikasi karangan).',
+    'DILARANG memasukkan skill dari daftar forbiddenMissingSkills ke technicalSkillGroups atau ringkasan.',
     'Gunakan penanda {{NAMA}}, {{KONTAK}} apa adanya. Jangan mengarang nama, email, atau telepon.',
-    `Struktur cvMarkdown wajib mengikuti konvensi: # {{NAMA}}, baris berikutnya {{KONTAK}}, heading bagian kapital (## RINGKASAN PROFIL / ## SUMMARY, ## PENGALAMAN / ## EXPERIENCE, ## PENDIDIKAN / ## EDUCATION, ## PROYEK / ## PROJECTS${hasCerts ? `, ${certHeading}` : ''}, ## KEAHLIAN / ## SKILLS), dan baris entri memakai ### Judul || Periode.`,
-    hasCerts
-      ? `Sertakan bagian ${certHeading} setelah PROYEK dan sebelum KEAHLIAN memakai format ### Nama || Tanggal (atau ### Nama jika tanggal kosong) diikuti baris penerbit bila ada. DILARANG menambah sertifikasi di luar profile.certifications serta DILARANG mengubah nama atau tanggal sertifikasi.`
-      : 'Karena profile.certifications kosong, DILARANG menyertakan bagian ## SERTIFIKASI atau ## CERTIFICATIONS.',
-    `Seluruh dokumen wajib ditulis dalam ${langLabel}.`,
-    'Kembalikan JSON murni.',
+    `Seluruh teks keluaran wajib ditulis dalam ${langLabel}.`,
+    'Kembalikan JSON murni sesuai outputFormat.',
   ].join(' ');
 
   const userPrompt = JSON.stringify({
@@ -167,6 +272,21 @@ export async function generateJobDocument(jobId: number) {
     subjectFormat: isEmail ? (job.subjectFormat ?? '') : '',
     forbiddenMissingSkills: missingSkills,
     approvedSuggestions: appliedSuggestions,
+    technicalSkills: techSkills.map((skill) => ({ name: skill.name, level: skill.level })),
+    workExperiences: workExperiences.map((exp) => ({
+      id: exp.id,
+      role: exp.role,
+      company: exp.company,
+      period: exp.period,
+      description: redactText(exp.description, identityMap),
+    })),
+    projects: profile.projects.map((proj) => ({
+      id: proj.id,
+      name: proj.name,
+      period: redactText(proj.period ?? '', identityMap),
+      techStack: proj.techStack,
+      description: redactText(proj.description, identityMap),
+    })),
     profile: safeProfile,
     job: {
       title: job.title,
@@ -176,11 +296,12 @@ export async function generateJobDocument(jobId: number) {
       requirements: toStringArray(job.requirements),
     },
     outputFormat: {
-      cvMarkdown: 'string Markdown',
+      cvSummary: 'string ringkasan profil 2-4 kalimat',
+      technicalSkillGroups: [{ category: 'string (mis. Web / Mobile / Tools)', skills: ['string'] }],
+      experienceBullets: [{ experienceId: 'number', bullets: ['string'] }],
+      projectBullets: [{ projectId: 'number', bullets: ['string'] }],
       coverLetterMarkdown: 'string Markdown (penutup memakai {{NAMA}})',
-      emailSubject: isEmail
-        ? 'string mengikuti subjectFormat bila tersedia'
-        : 'string kosong',
+      emailSubject: isEmail ? 'string mengikuti subjectFormat bila tersedia' : 'string kosong',
       emailBody: isEmail ? 'string (penutup memakai {{NAMA}})' : 'string kosong',
     },
   });
@@ -194,13 +315,20 @@ export async function generateJobDocument(jobId: number) {
     schema: generatedDocumentSchema,
   });
 
+  const assembledCv = assembleCvMarkdown({
+    language: settings.documentLanguage,
+    profile,
+    techSkills,
+    languageSkills,
+    missingSkillsLower,
+    aiSummary: aiResult.cvSummary ?? '',
+    aiSkillGroups: aiResult.technicalSkillGroups ?? [],
+    aiExperienceBullets: aiResult.experienceBullets ?? [],
+    aiProjectBullets: aiResult.projectBullets ?? [],
+  });
+
   // Isi ulang seluruh penanda identitas secara lokal sebelum disimpan ke database.
-  const rawCvMarkdown = restoreIdentity(aiResult.cvMarkdown, identityMap);
-  const cvMarkdown = enforceCertificationSection(
-    rawCvMarkdown,
-    profile.certifications,
-    settings.documentLanguage
-  );
+  const cvMarkdown = restoreIdentity(assembledCv, identityMap);
   const coverLetterMarkdown = restoreIdentity(aiResult.coverLetterMarkdown, identityMap);
   const emailTo = isEmail ? job.applyTarget : '';
   const emailSubject = isEmail ? restoreIdentity(aiResult.emailSubject ?? '', identityMap) : '';
@@ -293,65 +421,220 @@ export async function saveJobDocument(jobId: number, input: SaveDocumentPayload)
   return mapDocumentResponse(job, saved, job.application?.status ?? null);
 }
 
+interface AssembleCvInput {
+  language: 'ID' | 'EN';
+  profile: {
+    summary: string;
+    educations: Array<{
+      institution: string;
+      degree: string;
+      major: string;
+      startYear: number;
+      graduationYear: number;
+      gpa: string;
+    }>;
+    experiences: Array<{
+      id: number;
+      role: string;
+      company: string;
+      period: string;
+      description: string;
+      category: 'KERJA' | 'ORGANISASI' | 'PELATIHAN';
+    }>;
+    projects: Array<{
+      id: number;
+      name: string;
+      techStack: string;
+      description: string;
+      period: string;
+    }>;
+    certifications: Array<{
+      name: string;
+      issuer: string;
+      issuedAt: string;
+    }>;
+  };
+  techSkills: Array<{ name: string; level: 'DASAR' | 'MENENGAH' | 'MAHIR' }>;
+  languageSkills: Array<{ name: string; level: 'DASAR' | 'MENENGAH' | 'MAHIR' }>;
+  missingSkillsLower: Set<string>;
+  aiSummary: string;
+  aiSkillGroups: Array<{ category: string; skills: string[] }>;
+  aiExperienceBullets: Array<{ experienceId: number; bullets: string[] }>;
+  aiProjectBullets: Array<{ projectId: number; bullets: string[] }>;
+}
+
 /**
- * Guard deterministik lokal untuk bagian SERTIFIKASI pada cvMarkdown:
- * membuang bagian sertifikasi karangan AI, lalu menyusun ulang dari profile.certifications
- * tepat sebelum KEAHLIAN/SKILLS (atau setelah PROYEK/PROJECTS) jika sertifikasi ada.
+ * Merakit Markdown CV dengan susunan tetap pl19: bagian faktual disusun deterministik
+ * dari Profil agar nama, tanggal, institusi, dan sertifikasi tidak pernah diubah atau dikarang AI.
  */
-function enforceCertificationSection(
-  cvMarkdown: string,
-  certifications: Array<{ name: string; issuer: string; issuedAt: string }>,
-  language: 'ID' | 'EN'
-): string {
-  const normalized = cvMarkdown.replace(/\r\n/g, '\n');
-  const lines = normalized.split('\n');
-  const cleanedLines: string[] = [];
-  let skippingCertSection = false;
+function assembleCvMarkdown(input: AssembleCvInput): string {
+  const { language, profile, techSkills, languageSkills, missingSkillsLower } = input;
+  const h = CV_HEADINGS[language];
+  const sections: string[] = ['# {{NAMA}}\n{{KONTAK}}'];
 
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (/^##\s+/i.test(trimmed)) {
-      if (/^##\s+(SERTIFIKASI|CERTIFICATIONS)\b/i.test(trimmed)) {
-        skippingCertSection = true;
-        continue;
+  // 1. Ringkasan Profil
+  const summaryText = input.aiSummary.trim() || profile.summary.trim();
+  if (summaryText) {
+    sections.push(`## ${h.summary}\n${summaryText}`);
+  }
+
+  // 2. Keahlian Teknis (hanya skill teknis milik Profil dan bukan missingSkills)
+  const ownedTechByLower = new Map<string, string>();
+  for (const skill of techSkills) {
+    const cleanName = skill.name.trim();
+    const key = cleanName.toLowerCase();
+    if (cleanName && !missingSkillsLower.has(key) && !ownedTechByLower.has(key)) {
+      ownedTechByLower.set(key, cleanName);
+    }
+  }
+  if (ownedTechByLower.size > 0) {
+    const placed = new Set<string>();
+    const groupLines: string[] = [];
+    for (const group of input.aiSkillGroups) {
+      const category = group.category.trim();
+      if (!category) continue;
+      const validNames: string[] = [];
+      for (const rawSkill of group.skills) {
+        const key = rawSkill.trim().toLowerCase();
+        const canonical = ownedTechByLower.get(key);
+        if (!canonical || placed.has(key)) continue;
+        placed.add(key);
+        validNames.push(canonical);
       }
-      skippingCertSection = false;
+      if (validNames.length > 0) {
+        groupLines.push(`- **${category}:** ${validNames.join(', ')}`);
+      }
     }
-    if (!skippingCertSection) {
-      cleanedLines.push(line);
+    const remaining: string[] = [];
+    for (const [key, canonical] of ownedTechByLower.entries()) {
+      if (!placed.has(key)) {
+        remaining.push(canonical);
+      }
     }
+    if (remaining.length > 0) {
+      const fallbackLabel = groupLines.length > 0 ? h.othersGroup : h.defaultGroup;
+      groupLines.push(`- **${fallbackLabel}:** ${remaining.join(', ')}`);
+    }
+    sections.push(`## ${h.skills}\n${groupLines.join('\n')}`);
   }
 
-  const baseBody = cleanedLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  if (certifications.length === 0) {
-    return baseBody;
+  // 3. Pengalaman (category === 'KERJA')
+  const workExperiences = profile.experiences.filter((exp) => exp.category === 'KERJA');
+  if (workExperiences.length > 0) {
+    const bulletMap = new Map<number, string[]>();
+    for (const entry of input.aiExperienceBullets) {
+      const cleaned = entry.bullets.map((b) => b.replace(/^[-*•]\s*/, '').trim()).filter(Boolean);
+      if (cleaned.length > 0) bulletMap.set(entry.experienceId, cleaned);
+    }
+    const blocks = workExperiences.map((exp) => {
+      const role = exp.role.trim();
+      const period = exp.period.trim();
+      const company = exp.company.trim();
+      const header = period ? `### ${role} || ${period}` : `### ${role}`;
+      const lines = [header];
+      if (company) lines.push(`*${company}*`);
+      const bullets = bulletMap.get(exp.id) ?? splitDescriptionToBullets(exp.description);
+      for (const bullet of bullets) lines.push(`- ${bullet}`);
+      return lines.join('\n');
+    });
+    sections.push(`## ${h.experience}\n${blocks.join('\n\n')}`);
   }
 
-  const heading = language === 'EN' ? '## CERTIFICATIONS' : '## SERTIFIKASI';
-  const entryLines: string[] = [heading];
-  for (const cert of certifications) {
+  // 4. Proyek
+  if (profile.projects.length > 0) {
+    const bulletMap = new Map<number, string[]>();
+    for (const entry of input.aiProjectBullets) {
+      const cleaned = entry.bullets.map((b) => b.replace(/^[-*•]\s*/, '').trim()).filter(Boolean);
+      if (cleaned.length > 0) bulletMap.set(entry.projectId, cleaned);
+    }
+    const blocks = profile.projects.map((proj) => {
+      const lines = [`### ${proj.name.trim()}`];
+      const metaParts = [proj.period.trim(), proj.techStack.trim()].filter(Boolean);
+      if (metaParts.length > 0) {
+        lines.push(`*${metaParts.join(' | ')}*`);
+      }
+      const bullets = bulletMap.get(proj.id) ?? splitDescriptionToBullets(proj.description);
+      for (const bullet of bullets) lines.push(`- ${bullet}`);
+      return lines.join('\n');
+    });
+    sections.push(`## ${h.projects}\n${blocks.join('\n\n')}`);
+  }
+
+  // 5. Pendidikan (abaikan tahun bernilai 0)
+  if (profile.educations.length > 0) {
+    const blocks = profile.educations.map((edu) => {
+      const degreeMajor = [edu.degree.trim(), edu.major.trim()].filter(Boolean).join(' ');
+      const titleParts = [edu.institution.trim(), degreeMajor].filter(Boolean);
+      const lines = [`### ${titleParts.join(' | ')}`];
+
+      const period =
+        edu.startYear > 0 && edu.graduationYear > 0
+          ? `${edu.startYear} – ${edu.graduationYear}`
+          : edu.startYear > 0
+            ? String(edu.startYear)
+            : edu.graduationYear > 0
+              ? String(edu.graduationYear)
+              : '';
+      const gpa = edu.gpa.trim() ? `${h.gpaLabel} ${edu.gpa.trim()} ${h.gpaFrom}` : '';
+      const metaParts = [period, gpa].filter(Boolean);
+      if (metaParts.length > 0) {
+        lines.push(`*${metaParts.join(' | ')}*`);
+      }
+      return lines.join('\n');
+    });
+    sections.push(`## ${h.education}\n${blocks.join('\n\n')}`);
+  }
+
+  // 6. Pelatihan dan Sertifikasi (gabungan Experience.PELATIHAN + Certification)
+  const trainings = profile.experiences.filter((exp) => exp.category === 'PELATIHAN');
+  const certLines: string[] = [];
+  for (const training of trainings) {
+    const role = training.role.trim();
+    const company = training.company.trim();
+    const title =
+      company && company.toLowerCase() !== role.toLowerCase() ? `${role}, ${company}` : role;
+    if (!title) continue;
+    const period = training.period.trim();
+    certLines.push(period ? `- ${title} || ${period}` : `- ${title}`);
+    for (const bullet of splitDescriptionToBullets(training.description)) {
+      certLines.push(`- ${bullet}`);
+    }
+  }
+  for (const cert of profile.certifications) {
     const name = cert.name.trim();
     if (!name) continue;
-    const issuedAt = cert.issuedAt.trim();
     const issuer = cert.issuer.trim();
-    entryLines.push(issuedAt ? `### ${name} || ${issuedAt}` : `### ${name}`);
-    if (issuer) {
-      entryLines.push(issuer);
-    }
+    const title = issuer ? `${name}, ${issuer}` : name;
+    const issuedAt = cert.issuedAt.trim();
+    certLines.push(issuedAt ? `- ${title} || ${issuedAt}` : `- ${title}`);
+  }
+  if (certLines.length > 0) {
+    sections.push(`## ${h.trainingAndCert}\n${certLines.join('\n')}`);
   }
 
-  const certBlock = entryLines.join('\n');
-  const bodyLines = baseBody.split('\n');
-
-  // Cari heading KEAHLIAN / SKILLS agar SERTIFIKASI disisipkan tepat sebelumnya.
-  const skillsIdx = bodyLines.findIndex((line) =>
-    /^##\s+(KEAHLIAN|SKILLS)\b/i.test(line.trim())
-  );
-  if (skillsIdx !== -1) {
-    const before = bodyLines.slice(0, skillsIdx).join('\n').trimEnd();
-    const after = bodyLines.slice(skillsIdx).join('\n').trimStart();
-    return `${before}\n\n${certBlock}\n\n${after}`.trim();
+  // 7. Organisasi (category === 'ORGANISASI')
+  const organizations = profile.experiences.filter((exp) => exp.category === 'ORGANISASI');
+  if (organizations.length > 0) {
+    const blocks = organizations.map((org) => {
+      const titleParts = [org.role.trim(), org.company.trim()].filter(Boolean);
+      const lines = [`### ${titleParts.join(' | ')}`];
+      if (org.period.trim()) lines.push(`*${org.period.trim()}*`);
+      for (const bullet of splitDescriptionToBullets(org.description)) {
+        lines.push(`- ${bullet}`);
+      }
+      return lines.join('\n');
+    });
+    sections.push(`## ${h.organizations}\n${blocks.join('\n\n')}`);
   }
 
-  return `${baseBody}\n\n${certBlock}`.trim();
+  // 8. Bahasa (hanya skill bahasa dari Profil, level ditampilkan jujur tanpa mengarang)
+  if (languageSkills.length > 0) {
+    const labels = SKILL_LEVEL_DISPLAY[language];
+    const items = languageSkills
+      .map((skill) => `${skill.name.trim()} (${labels[skill.level]})`)
+      .join(', ');
+    sections.push(`## ${h.languages}\n${items}`);
+  }
+
+  return sections.join('\n\n');
 }
